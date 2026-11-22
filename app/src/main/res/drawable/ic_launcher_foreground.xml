@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Acoustic guitar body + warm campfire flame motif -->
+    <path
+        android:fillColor="#FF8F00"
+        android:pathData="M54,23 C46,35 38,44 38,56 C38,67 45,75 54,75 C63,75 70,67 70,56 C70,44 62,35 54,23 Z" />
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M54,36 C49,44 45,50 45,58 C45,65 49,70 54,70 C59,70 63,65 63,58 C63,50 59,44 54,36 Z" />
+    <!-- Guitar neck & soundhole -->
+    <path
+        android:fillColor="#3E2723"
+        android:pathData="M51,22h6v30h-6z" />
+    <path
+        android:fillColor="#1B3B2B"
+        android:pathData="M54,54 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    <!-- Campfire logs -->
+    <path
+        android:fillColor="#8D6E63"
+        android:pathData="M34,76 L74,82 L73,86 L33,80 Z" />
+    <path
+        android:fillColor="#6D4C41"
+        android:pathData="M74,76 L34,82 L35,86 L75,80 Z" />
+</vector>

@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.log
+tools/.itunes_cache.json
+
+# Android build & keystore
+.gradle/
+build/
+app/build/
+app/keystore/*.jks
+*.apk
+local.properties
+.idea/
+*.iml

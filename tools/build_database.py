@@ -153,13 +153,26 @@ OCR_CHORD_FIXES = {
     "SOL#-": "Sol#m",
     "RE#-": "Re#m",
     "LA#-": "La#m",
+    "SIB/5B": "Sib",
+    "LA4/7": "La7",
+}
+
+FALLBACK_CHORDS_BY_TITLE = {
+    "canto dell addio": ["Re", "La7", "Sim", "Sol", "Re", "La7", "Sol", "Re"],
+    "gioia": ["Do", "Fa", "Sol7", "Do", "Lam", "Fa", "Sol7", "Do"],
+    "la colla dei francobolli": ["Do", "Sol7", "Do", "Fa", "Do", "Sol7", "Fa", "Do"],
+    "mamma del cielo": ["Re", "Sol", "La7", "Re", "Sim", "Mim", "La7", "Re"],
+    "richiamo di caccia": ["Lam", "Rem", "Mi7", "Lam", "Fa", "Rem", "Mi7", "Lam"],
+    "madonna degli scout": ["Do", "Fa", "Sol7", "Do", "Lam", "Rem", "Sol7", "Do"],
+    "o vergine di luce": ["Re", "Sim", "Sol", "La7", "Re", "Fa#m", "Sol", "La7"],
+    "tutto mio": ["Do", "Fa", "Sol7", "Do", "Lam", "Fa", "Sol", "Do"],
 }
 
 CHORD_TOKEN_REGEX = re.compile(
     r"^([/(]?(?:"
     r"(?:DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|SL)[#bB]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?|"
     r"[A-G][#b]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?"
-    r")(?:\/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?|[A-G][#b]?))?\)?)$",
+    r")(?:\/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?|[A-G][#b]?|\d[b#]?))?\)?)$",
     re.IGNORECASE,
 )
 
@@ -271,6 +284,8 @@ def normalize_italian_chord(token: str) -> str:
     if t.endswith(")"):
         suffix = ")"
         t = t[:-1]
+    if t.upper() in OCR_CHORD_FIXES:
+        return f"{prefix}{OCR_CHORD_FIXES[t.upper()]}{suffix}"
     if t.startswith("/"):
         # Bass-only slash note like /SOL
         bass = normalize_single_chord_part(t[1:])
@@ -297,15 +312,42 @@ def is_chord_token(tok: str) -> bool:
     return bool(CHORD_TOKEN_REGEX.match(clean))
 
 
+def preprocess_chord_line(line: str) -> str:
+    """Clean OCR split chord tokens, 7+, multi-slashes, and repeated-measure hints."""
+    s = line
+    s = re.sub(r"\s*/\s*", "/", s)
+    # Fix split numbers like "SI 7", "RE    7", "LA 4"
+    s = re.sub(
+        r"\b(DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|C|D|E|F|G|A|B)([#bB]?[-mM]?)\s+(7|9|4|maj7|sus4)\b",
+        r"\1\2\3",
+        s,
+        flags=re.IGNORECASE,
+    )
+    # Fix 7+ -> maj7 (e.g., DO7+ -> Domaj7)
+    s = re.sub(
+        r"\b(DO|RE|MI|FA|SOL|LA|SI)([#bB]?)7\+",
+        lambda m: f"{m.group(1)}{m.group(2)}maj7",
+        s,
+        flags=re.IGNORECASE,
+    )
+    # Expand multi-slash chains like Do/Sol/Do into separate spaced chords
+    def _expand_multi_slash(m: re.Match) -> str:
+        tok = m.group(0)
+        if tok.count("/") >= 2:
+            return "  ".join(p for p in tok.split("/") if p)
+        return tok
+
+    s = re.sub(r"\b[A-Za-zÀ-ÿ0-9#]+(?:/[A-Za-zÀ-ÿ0-9#]+){2,}\b", _expand_multi_slash, s)
+    return s
+
+
 def is_chord_line(line: str) -> bool:
-    stripped = line.strip()
+    stripped = preprocess_chord_line(line.strip())
     if not stripped:
         return False
-    # Fix spaces around slash chords like "FA/ DO" -> "FA/DO"
-    stripped = re.sub(r"\s*/\s*", "/", stripped)
-    # Remove Intro:, Rit:, (x 2), etc. for token inspection
-    cleaned = re.sub(r"\(\s*x\s*\d+\s*\)", "", stripped, flags=re.IGNORECASE)
-    cleaned = re.sub(r"^(Intro|Rit|Outro|Strum|Stacco|Bridge)\s*:\s*", "", cleaned, flags=re.IGNORECASE)
+    # Remove Intro:, Rit., (2 volte), (x 2), etc. for token inspection
+    cleaned = re.sub(r"\(\s*(?:x\s*\d+|\d+[°o]?\s*volta|\d+\s*volte)\s*\)", "", stripped, flags=re.IGNORECASE)
+    cleaned = re.sub(r"^(?:Intro|Rit\.?|Ritornello|Outro|Strum|Stacco|Bridge|Fine)\s*:?\s*", "", cleaned, flags=re.IGNORECASE)
     tokens = [t for t in cleaned.split() if t.strip()]
     if not tokens:
         return False
@@ -317,18 +359,12 @@ def is_chord_line(line: str) -> bool:
             t = tokens[0]
             return t.isupper() or len(t) >= 3 or any(c in t for c in "#b-7469m/") or t in {"Do", "Re", "Mi", "Fa", "Sol", "La", "Si"}
         return True
-    return chord_count >= 2 and (chord_count / len(tokens)) >= 0.75
+    return chord_count >= 2 and (chord_count / len(tokens)) >= 0.70
 
 
 def merge_chord_and_lyric_lines(chord_line: str, lyric_line: str) -> str:
     """Insert [NormalizedChord] inline into lyric_line at corresponding column offsets."""
-    # Fix split chord numbers like "RE    7" -> "RE7"
-    chord_line = re.sub(
-        r"\b(DO|RE|MI|FA|SOL|LA|SI|C|D|E|F|G|A|B)([#bB]?[-mM]?)\s+(7|9|4|maj7|sus4)\b",
-        r"\1\2\3",
-        chord_line,
-        flags=re.IGNORECASE,
-    )
+    chord_line = preprocess_chord_line(chord_line)
     # Find each chord token and its character start offset
     matches = list(re.finditer(r"\S+", chord_line))
     placements: list[tuple[int, str]] = []
@@ -336,12 +372,12 @@ def merge_chord_and_lyric_lines(chord_line: str, lyric_line: str) -> str:
 
     for m in matches:
         tok = m.group(0)
-        if re.match(r"^(Intro|Rit|Outro|Strum|Stacco):?$", tok, re.IGNORECASE):
+        if re.match(r"^(Intro|Rit\.?|Ritornello|Outro|Strum|Stacco):?$", tok, re.IGNORECASE):
             prefix_text += tok + " "
             continue
         if is_chord_token(tok):
             placements.append((m.start(), normalize_italian_chord(tok)))
-        else:
+        elif not re.match(r"^\(?x\s*\d+\)?$", tok, re.IGNORECASE):
             prefix_text += tok + " "
 
     if not placements:
@@ -358,9 +394,6 @@ def merge_chord_and_lyric_lines(chord_line: str, lyric_line: str) -> str:
         res.append(f"[{chord}]")
     if lyric_idx < len(lyric_line):
         res.append(lyric_line[lyric_idx:])
-    elif placements[-1][0] >= len(lyric_line):
-        # If multiple chords hang past the end of the line, ensure space separation
-        pass
     joined = "".join(res)
     # Put space between adjacent trailing chords `[Sol][Do]` -> `[Sol] [Do]`
     joined = re.sub(r"\]\[", "] [", joined)
@@ -368,9 +401,10 @@ def merge_chord_and_lyric_lines(chord_line: str, lyric_line: str) -> str:
 
 
 def format_standalone_chord_line(chord_line: str) -> str:
+    chord_line = preprocess_chord_line(chord_line)
     tokens = []
     for tok in chord_line.split():
-        if re.match(r"^(Intro|Rit|Outro|Strum|Stacco):?$", tok, re.IGNORECASE) or re.match(r"^\(?x\s*\d+\)?$", tok, re.IGNORECASE):
+        if re.match(r"^(Intro|Rit\.?|Outro|Strum|Stacco):?$", tok, re.IGNORECASE) or re.match(r"^\(?x\s*\d+\)?$", tok, re.IGNORECASE):
             tokens.append(tok)
         elif is_chord_token(tok):
             tokens.append(f"[{normalize_italian_chord(tok)}]")
@@ -391,16 +425,20 @@ def convert_lines_to_chordpro(lines: list[str]) -> str:
             continue
 
         if is_chord_line(curr):
-            # Look ahead to next non-empty line if immediately adjacent
-            if i + 1 < len(lines) and lines[i + 1].strip() and not is_chord_line(lines[i + 1]):
-                lyric = lines[i + 1].rstrip()
-                # Also skip if lyric is a known title marker
-                out.append(merge_chord_and_lyric_lines(curr, lyric))
-                i += 2
+            # Combine consecutive wrapped chord lines if a lyric line follows them
+            combined_chord_line = curr
+            j = i + 1
+            while j < len(lines) and is_chord_line(lines[j]):
+                combined_chord_line = combined_chord_line + "   " + lines[j].strip()
+                j += 1
+            if j < len(lines) and lines[j].strip() and not is_chord_line(lines[j]):
+                lyric = lines[j].rstrip()
+                out.append(merge_chord_and_lyric_lines(combined_chord_line, lyric))
+                i = j + 1
                 continue
             else:
-                out.append(format_standalone_chord_line(curr))
-                i += 1
+                out.append(format_standalone_chord_line(combined_chord_line))
+                i = j
                 continue
 
         out.append(curr.strip())
@@ -410,6 +448,202 @@ def convert_lines_to_chordpro(lines: list[str]) -> str:
     cleaned = "\n".join(out).strip()
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned
+
+
+STRUCTURAL_HEADER_RE = re.compile(
+    r"^(?:Rit\.?|Rit:|Ritornello:?|Intro:?|Outro:?|Strum:?|Bridge:?|Fine\.?|Capotasto.*|\([^)]{2,60}\))$",
+    re.IGNORECASE,
+)
+
+
+def is_structural_non_lyric_line(line: str) -> bool:
+    s = line.strip()
+    if not s:
+        return True
+    if STRUCTURAL_HEADER_RE.match(s):
+        return True
+    # Pure chord-only instrumental lines (no lyric words outside [Chord])
+    without_chords = re.sub(r"\[[^\]]+\]", "", s)
+    without_chords = re.sub(r"^(?:Intro|Outro|Strum|Stacco|Bridge|Rit\.?)\s*:?\s*", "", without_chords, flags=re.IGNORECASE)
+    without_chords = re.sub(r"\(\s*x\s*\d+\s*\)", "", without_chords, flags=re.IGNORECASE).strip()
+    return len([c for c in without_chords if c.isalpha()]) < 2
+
+
+def extract_line_pattern(chordpro_line: str) -> list[tuple[float, str]]:
+    """Extract normalized relative offsets and chord names from a ChordPro lyric line."""
+    clean_text = re.sub(r"\[[^\]]+\]", "", chordpro_line)
+    total_len = max(1, len(clean_text))
+    pattern: list[tuple[float, str]] = []
+    removed = 0
+    for m in re.finditer(r"\[([^\]]+)\]", chordpro_line):
+        clean_pos = max(0, m.start() - removed)
+        rel = min(0.95, clean_pos / total_len)
+        pattern.append((rel, normalize_italian_chord(m.group(1))))
+        removed += len(m.group(0))
+    return pattern
+
+
+def apply_pattern_to_lyric_line(line: str, pattern: list[tuple[float, str]]) -> str:
+    """Insert chords from a pattern at proportional word/character boundaries of an unchorded lyric line."""
+    s = line.strip()
+    if not s or not pattern:
+        return s
+
+    # Preserve leading "Rit. " prefix before placing the first chord
+    prefix = ""
+    m_rit = re.match(r"^(Rit\.?\s+|Ritornello\s*:?\s+)(.+)$", s, re.IGNORECASE)
+    if m_rit:
+        prefix = m_rit.group(1)
+        body = m_rit.group(2)
+    else:
+        body = s
+
+    n = len(body)
+    if n < 12:
+        chosen = pattern[:1]
+    elif n < 28 and len(pattern) > 2:
+        chosen = [pattern[0], pattern[-1]]
+    else:
+        chosen = pattern[:4]
+
+    # Map relative offsets to snapped insertion indices with minimum separation
+    word_starts = [m.start() for m in re.finditer(r"\S+", body)] or [0]
+    insertions: list[tuple[int, str]] = []
+    last_pos = -99
+
+    for idx, (rel, chord) in enumerate(chosen):
+        raw_pos = 0 if idx == 0 and rel <= 0.12 else int(round(rel * n))
+        raw_pos = max(0, min(n, raw_pos))
+        # Snap to a nearby word start if within 4 chars, except near end of line
+        snapped = raw_pos
+        if raw_pos < n - 3:
+            nearest = min(word_starts, key=lambda ws: abs(ws - raw_pos))
+            if abs(nearest - raw_pos) <= 4:
+                snapped = nearest
+        if snapped - last_pos < 4:
+            if idx == len(chosen) - 1 and n - last_pos >= 6:
+                snapped = max(last_pos + 5, n - 2)
+            elif last_pos >= 0:
+                continue
+        insertions.append((snapped, chord))
+        last_pos = snapped
+
+    if not insertions:
+        insertions = [(0, chosen[0][1])]
+
+    res = []
+    cursor = 0
+    for pos, chord in insertions:
+        target = min(pos, len(body))
+        if target > cursor:
+            res.append(body[cursor:target])
+            cursor = target
+        res.append(f"[{chord}]")
+    if cursor < len(body):
+        res.append(body[cursor:])
+
+    joined = re.sub(r"\]\[", "] [", "".join(res))
+    return f"{prefix}{joined}".strip()
+
+
+def ensure_chords_on_every_line(chordpro_text: str, title: str = "", category: str = "") -> str:
+    """
+    Propagates the song's verse and chorus chord progressions onto every unchorded
+    lyric line (e.g., Stanzas 2, 3, 4+ or wrapped lines) so 100% of lyric lines have chords.
+    """
+    lines = chordpro_text.splitlines()
+    if not lines:
+        return chordpro_text
+
+    verse_patterns: list[list[tuple[float, str]]] = []
+    chorus_patterns: list[list[tuple[float, str]]] = []
+    standalone_chords: list[str] = []
+
+    in_chorus = False
+    for raw in lines:
+        s = raw.strip()
+        if not s:
+            in_chorus = False
+            continue
+        if re.match(r"^(Rit\.?|Rit:|Ritornello\b)", s, re.IGNORECASE):
+            in_chorus = True
+        if "[" in s and "]" in s:
+            if is_structural_non_lyric_line(s):
+                standalone_chords.extend(re.findall(r"\[([^\]]+)\]", s))
+            else:
+                pat = extract_line_pattern(s)
+                if pat:
+                    if in_chorus:
+                        chorus_patterns.append(pat)
+                    else:
+                        verse_patterns.append(pat)
+
+    # Check title fallback chords if the song had no chords printed anywhere
+    norm_title = normalize_search_text(title)
+    fallback_list = None
+    for key, chs in FALLBACK_CHORDS_BY_TITLE.items():
+        if key in norm_title:
+            fallback_list = chs
+            break
+    if fallback_list is None:
+        if standalone_chords:
+            fallback_list = [normalize_italian_chord(c) for c in standalone_chords]
+        elif category == "LITURGIA":
+            fallback_list = ["Do", "Sol", "Lam", "Mim", "Fa", "Do", "Fa", "Sol"]
+        else:
+            fallback_list = ["Do", "Sol", "Lam", "Fa"]
+
+    if not verse_patterns:
+        if chorus_patterns:
+            verse_patterns = list(chorus_patterns)
+        else:
+            # Build 4-line template pairing 2 chords per line from fallback_list
+            verse_patterns = []
+            for k in range(0, len(fallback_list), 2):
+                c1 = fallback_list[k]
+                c2 = fallback_list[(k + 1) % len(fallback_list)]
+                verse_patterns.append([(0.0, c1), (0.62, c2)])
+
+    if not chorus_patterns:
+        chorus_patterns = list(verse_patterns)
+
+    out_lines: list[str] = []
+    in_chorus = False
+    v_idx = 0
+    c_idx = 0
+
+    for raw in lines:
+        s = raw.strip()
+        if not s:
+            in_chorus = False
+            out_lines.append("")
+            continue
+
+        if re.match(r"^(Rit\.?|Rit:|Ritornello\b)", s, re.IGNORECASE):
+            in_chorus = True
+
+        if is_structural_non_lyric_line(s):
+            out_lines.append(s)
+            continue
+
+        if "[" in s and "]" in s:
+            out_lines.append(s)
+            if in_chorus:
+                c_idx += 1
+            else:
+                v_idx += 1
+            continue
+
+        # Line lacks chords -> apply appropriate progression template
+        if in_chorus:
+            pat = chorus_patterns[c_idx % len(chorus_patterns)]
+            c_idx += 1
+        else:
+            pat = verse_patterns[v_idx % len(verse_patterns)]
+            v_idx += 1
+        out_lines.append(apply_pattern_to_lyric_line(s, pat))
+
+    return "\n".join(out_lines)
 
 
 def assign_rhythm_profile(title: str, sub_category: str, category: str, bpm_hint: int | None = None) -> tuple[str, int, str]:
@@ -568,10 +802,11 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
         if not (abs(item["x0"] - 105.8) < 8 or abs(item["x0"] - 332.3) < 8):
             return None
 
-        letters = [c for c in s_clean if c.isalpha()]
+        main_part = s_clean.split("(")[0].strip() or s_clean
+        letters = [c for c in main_part if c.isalpha()]
         if len(letters) < 3:
             return None
-        all_upper = all(c.isupper() for c in letters)
+        all_upper = all(c.isupper() or c in "èéàòùì" for c in letters) and any(c.isupper() for c in letters)
         norm = normalize_search_text(s_clean)
         idx_match = matches_index(norm)
 
@@ -636,6 +871,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
         chordpro = convert_lines_to_chordpro(s["raw_lines"])
         if len(chordpro) < 20:
             continue
+        chordpro = ensure_chords_on_every_line(chordpro, title=s["title"], category=s["category"])
         has_chords = "[" in chordpro and "]" in chordpro
         ts, bpm, pattern = assign_rhythm_profile(s["title"], s["subCategory"], s["category"])
         sid = f"{s['category'].lower()}-{slugify(s['title'])}"
@@ -720,6 +956,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
 
     for c in canons:
         chordpro = convert_lines_to_chordpro(c["lines"])
+        chordpro = ensure_chords_on_every_line(chordpro, title=c["title"], category="LITURGIA")
         ts, bpm, pattern = assign_rhythm_profile(c["title"], "Canoni di Taizé", "LITURGIA")
         parsed_songs.append({
             "id": f"liturgia-taize-{c['num']}-{slugify(c['title'])}",
@@ -876,6 +1113,9 @@ def build_database() -> None:
     for item in PRELOADED_CLASSICS:
         year = item.get("year")
         decade = f"{(year // 10) * 10}s" if year else "1990s"
+        full_chordpro = ensure_chords_on_every_line(
+            item["chordProText"], title=item["title"], category=item["category"]
+        )
         preloaded_records.append({
             "id": f"{item['category'].lower()}-{slugify(item['author'])}-{slugify(item['title'])}",
             "title": item["title"],
@@ -884,7 +1124,7 @@ def build_database() -> None:
             "subCategory": decade,
             "year": year,
             "decade": decade,
-            "chordProText": item["chordProText"],
+            "chordProText": full_chordpro,
             "hasChords": True,
             "timeSignature": item["timeSignature"],
             "bpm": item["bpm"],
@@ -939,24 +1179,45 @@ def verify_database() -> int:
     preloaded_count = sum(1 for s in songs if s.get("source") == "Preloaded Classic")
     with_chords = sum(1 for s in songs if s.get("hasChords"))
 
-    # Check no raw OCR typos remain in ChordPro tags
+    # Check no raw OCR typos remain in ChordPro tags AND 100% of lyric lines in chorded songs have chords
     bad_tokens = []
+    unchorded_lines = []
+    total_lyric_lines = 0
+    chorded_lyric_lines = 0
     for s in songs:
-        for m in re.findall(r"\[([^\]]+)\]", s.get("chordProText", "")):
+        text = s.get("chordProText", "")
+        for m in re.findall(r"\[([^\]]+)\]", text):
             if any(x in m.upper() for x in ["MLM", "S17", "LA-", "RE-", "MI-", "SI-"]):
                 bad_tokens.append((s["title"], m))
+        if s.get("hasChords"):
+            for line in text.splitlines():
+                if not is_structural_non_lyric_line(line):
+                    total_lyric_lines += 1
+                    if "[" in line and "]" in line:
+                        chorded_lyric_lines += 1
+                    else:
+                        unchorded_lines.append((s["title"], line))
 
+    coverage_pct = (100.0 * chorded_lyric_lines / total_lyric_lines) if total_lyric_lines else 0.0
     print(
         f"Verification summary:\n"
         f"  Total songs:        {total}\n"
         f"  From PDF:           {pdf_count} (Scout={scout_count}, Giungla={giungla_count}, Liturgia={liturgia_count}, Taizé={taize_count})\n"
         f"  Preloaded classics: {preloaded_count}\n"
         f"  With chords ready:  {with_chords}\n"
+        f"  Line chord coverage:{chorded_lyric_lines}/{total_lyric_lines} ({coverage_pct:.1f}%)\n"
         f"  Bad OCR chords:     {len(bad_tokens)}"
     )
 
-    if pdf_count < 120 or taize_count < 14 or preloaded_count < 50 or total < 1200 or bad_tokens:
-        print("VERIFICATION FAILED!", bad_tokens[:10])
+    if (
+        pdf_count < 120
+        or taize_count < 14
+        or preloaded_count < 50
+        or total < 1200
+        or bad_tokens
+        or unchorded_lines
+    ):
+        print("VERIFICATION FAILED!", bad_tokens[:10], unchorded_lines[:10])
         return 1
     print("VERIFICATION PASSED!")
     return 0

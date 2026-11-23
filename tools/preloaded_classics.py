@@ -272,7 +272,7 @@ PRELOADED_CLASSICS = [
         "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
         "chordProText": (
             "[Do]C'è una casetta piccolina in Canadà\n"
-            "con tanti fiori di lillà\n"
+            "[Do]con tanti fiori di lillà\n"
             "[Sol]ma guarda come dondola\n"
             "il lupo sta per arri[Do]var\n\n"
             "[Fa]Attenti al lupo, attenti al lupo\n"
@@ -753,7 +753,7 @@ PRELOADED_CLASSICS = [
         "chordProText": (
             "[Lam]Ho visto la gente della mia età\n"
             "an[Sol]dare via lungo le strade che non portano mai a [Lam]niente\n"
-            "cercare il sogno che conduce alla follia\n"
+            "[Lam]cercare il sogno che conduce alla follia\n"
             "nel[Sol]la ricerca di qualcosa che non trovano nel [Lam]mondo che hanno già"
         ),
     },

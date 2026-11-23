@@ -44,7 +44,9 @@ object ItalianChordConverter {
         "DO#-" to "Do#m",
         "SOL#-" to "Sol#m",
         "RE#-" to "Re#m",
-        "LA#-" to "La#m"
+        "LA#-" to "La#m",
+        "SIB/5B" to "Sib",
+        "LA4/7" to "La7"
     )
 
     private val EN_TO_IT = listOf(
@@ -258,12 +260,27 @@ object ItalianChordConverter {
         return CHORD_TOKEN_REGEX.matches(clean)
     }
 
+    private fun preprocessChordLine(line: String): String {
+        var s = line.replace(Regex("\\s*/\\s*"), "/")
+        s = s.replace(
+            Regex("\\b(DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|C|D|E|F|G|A|B)([#bB]?[-mM]?)\\s+(7|9|4|maj7|sus4)\\b", RegexOption.IGNORE_CASE),
+            "$1$2$3"
+        )
+        s = Regex("\\b(DO|RE|MI|FA|SOL|LA|SI)([#bB]?)7\\+", RegexOption.IGNORE_CASE).replace(s) { m ->
+            "${m.groupValues[1]}${m.groupValues[2]}maj7"
+        }
+        s = Regex("\\b[A-Za-zÀ-ÿ0-9#]+(?:/[A-Za-zÀ-ÿ0-9#]+){2,}\\b").replace(s) { m ->
+            m.value.split("/").filter { it.isNotBlank() }.joinToString("  ")
+        }
+        return s
+    }
+
     fun isChordLine(line: String): Boolean {
-        val stripped = line.trim().replace(Regex("\\s*/\\s*"), "/")
+        val stripped = preprocessChordLine(line.trim())
         if (stripped.isEmpty()) return false
         val cleaned = stripped
-            .replace(Regex("\\(\\s*x\\s*\\d+\\s*\\)", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("^(Intro|Rit|Outro|Strum|Stacco|Bridge|Strofa|Verse|Chorus)\\s*:\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\(\\s*(?:x\\s*\\d+|\\d+[°o]?\\s*volta|\\d+\\s*volte)\\s*\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(Intro|Rit\\.?|Ritornello|Outro|Strum|Stacco|Bridge|Strofa|Verse|Chorus|Fine)\\s*:?\\s*", RegexOption.IGNORE_CASE), "")
         val tokens = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (tokens.isEmpty()) return false
         val chordCount = tokens.count { isChordToken(it) }
@@ -276,25 +293,22 @@ object ItalianChordConverter {
             }
             return true
         }
-        return chordCount >= 2 && chordCount.toFloat() / tokens.size >= 0.72f
+        return chordCount >= 2 && chordCount.toFloat() / tokens.size >= 0.70f
     }
 
     fun mergeChordAndLyricLines(chordLine: String, lyricLine: String): String {
-        val fixedChordLine = chordLine.replace(
-            Regex("\\b(DO|RE|MI|FA|SOL|LA|SI|C|D|E|F|G|A|B)([#bB]?[-mM]?)\\s+(7|9|4|maj7|sus4)\\b", RegexOption.IGNORE_CASE),
-            "$1$2$3"
-        )
+        val fixedChordLine = preprocessChordLine(chordLine)
         val matches = Regex("\\S+").findAll(fixedChordLine).toList()
         val placements = mutableListOf<Pair<Int, String>>()
         val prefix = StringBuilder()
 
         for (m in matches) {
             val tok = m.value
-            if (Regex("^(Intro|Rit|Outro|Strum|Stacco):?$", RegexOption.IGNORE_CASE).matches(tok)) {
+            if (Regex("^(Intro|Rit\\.?|Ritornello|Outro|Strum|Stacco):?$", RegexOption.IGNORE_CASE).matches(tok)) {
                 prefix.append(tok).append(' ')
             } else if (isChordToken(tok)) {
                 placements.add(m.range.first to convertChordToItalian(tok))
-            } else {
+            } else if (!Regex("^\\(?x\\s*\\d+\\)?$", RegexOption.IGNORE_CASE).matches(tok)) {
                 prefix.append(tok).append(' ')
             }
         }
@@ -317,9 +331,188 @@ object ItalianChordConverter {
         return (prefix.toString() + merged).trim()
     }
 
+    private val STRUCTURAL_LINE_REGEX = Regex(
+        "^(?:Rit\\.?|Rit:|Ritornello:?|Intro:?|Outro:?|Strum:?|Bridge:?|Fine\\.?|Capotasto.*|\\([^)]{2,60}\\))$",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun isStructuralNonLyricLine(line: String): Boolean {
+        val s = line.trim()
+        if (s.isEmpty() || STRUCTURAL_LINE_REGEX.matches(s)) return true
+        val withoutChords = s
+            .replace(CHORDPRO_TAG_REGEX, "")
+            .replace(Regex("^(?:Intro|Outro|Strum|Stacco|Bridge|Rit\\.?)\\s*:?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\(\\s*x\\s*\\d+\\s*\\)", RegexOption.IGNORE_CASE), "")
+            .trim()
+        return withoutChords.count { it.isLetter() } < 2
+    }
+
+    private fun extractLinePattern(chordProLine: String): List<Pair<Float, String>> {
+        val cleanText = CHORDPRO_TAG_REGEX.replace(chordProLine, "")
+        val totalLen = cleanText.length.coerceAtLeast(1)
+        val pattern = mutableListOf<Pair<Float, String>>()
+        var removed = 0
+        for (m in CHORDPRO_TAG_REGEX.findAll(chordProLine)) {
+            val cleanPos = (m.range.first - removed).coerceAtLeast(0)
+            val rel = (cleanPos.toFloat() / totalLen).coerceAtMost(0.95f)
+            pattern.add(rel to convertChordToItalian(m.groupValues[1]))
+            removed += m.value.length
+        }
+        return pattern
+    }
+
+    private fun applyPatternToLyricLine(line: String, pattern: List<Pair<Float, String>>): String {
+        val s = line.trim()
+        if (s.isEmpty() || pattern.isEmpty()) return s
+
+        val mRit = Regex("^(Rit\\.?\\s+|Ritornello\\s*:?\\s+)(.+)$", RegexOption.IGNORE_CASE).matchEntire(s)
+        val prefix = mRit?.groupValues?.get(1) ?: ""
+        val body = mRit?.groupValues?.get(2) ?: s
+
+        val n = body.length
+        val chosen = when {
+            n < 12 -> pattern.take(1)
+            n < 28 && pattern.size > 2 -> listOf(pattern.first(), pattern.last())
+            else -> pattern.take(4)
+        }
+
+        val wordStarts = Regex("\\S+").findAll(body).map { it.range.first }.toList().ifEmpty { listOf(0) }
+        val insertions = mutableListOf<Pair<Int, String>>()
+        var lastPos = -99
+
+        chosen.forEachIndexed { idx, (rel, chord) ->
+            var rawPos = if (idx == 0 && rel <= 0.12f) 0 else kotlin.math.round(rel * n).toInt()
+            rawPos = rawPos.coerceIn(0, n)
+            var snapped = rawPos
+            if (rawPos < n - 3) {
+                val nearest = wordStarts.minByOrNull { kotlin.math.abs(it - rawPos) } ?: rawPos
+                if (kotlin.math.abs(nearest - rawPos) <= 4) {
+                    snapped = nearest
+                }
+            }
+            if (snapped - lastPos < 4) {
+                if (idx == chosen.lastIndex && n - lastPos >= 6) {
+                    snapped = maxOf(lastPos + 5, n - 2)
+                } else if (lastPos >= 0) {
+                    return@forEachIndexed
+                }
+            }
+            insertions.add(snapped to chord)
+            lastPos = snapped
+        }
+
+        if (insertions.isEmpty()) {
+            insertions.add(0 to chosen[0].second)
+        }
+
+        val out = StringBuilder()
+        var cursor = 0
+        for ((pos, chord) in insertions) {
+            val target = pos.coerceAtMost(body.length)
+            if (target > cursor) {
+                out.append(body, cursor, target)
+                cursor = target
+            }
+            out.append('[').append(chord).append(']')
+        }
+        if (cursor < body.length) {
+            out.append(body, cursor, body.length)
+        }
+        val joined = out.toString().replace("][", "] [")
+        return "$prefix$joined".trim()
+    }
+
+    /**
+     * Propagates the song's verse/chorus chord progression onto every unchorded lyric line
+     * so all stanzas display chords inline above the text.
+     */
+    fun ensureChordsOnEveryLine(chordProText: String): String {
+        val lines = chordProText.lines()
+        if (lines.isEmpty()) return chordProText
+
+        val versePatterns = mutableListOf<List<Pair<Float, String>>>()
+        val chorusPatterns = mutableListOf<List<Pair<Float, String>>>()
+        val standaloneChords = mutableListOf<String>()
+
+        var inChorus = false
+        for (raw in lines) {
+            val s = raw.trim()
+            if (s.isEmpty()) {
+                inChorus = false
+                continue
+            }
+            if (Regex("^(Rit\\.?|Rit:|Ritornello\\b)", RegexOption.IGNORE_CASE).containsMatchIn(s)) {
+                inChorus = true
+            }
+            if (s.contains('[') && s.contains(']')) {
+                if (isStructuralNonLyricLine(s)) {
+                    CHORDPRO_TAG_REGEX.findAll(s).forEach { standaloneChords.add(convertChordToItalian(it.groupValues[1])) }
+                } else {
+                    val pat = extractLinePattern(s)
+                    if (pat.isNotEmpty()) {
+                        if (inChorus) chorusPatterns.add(pat) else versePatterns.add(pat)
+                    }
+                }
+            }
+        }
+
+        if (versePatterns.isEmpty() && chorusPatterns.isEmpty() && standaloneChords.isEmpty()) {
+            return chordProText
+        }
+
+        val effectiveVerse = versePatterns.toMutableList()
+        if (effectiveVerse.isEmpty()) {
+            if (chorusPatterns.isNotEmpty()) {
+                effectiveVerse.addAll(chorusPatterns)
+            } else {
+                for (k in standaloneChords.indices step 2) {
+                    val c1 = standaloneChords[k]
+                    val c2 = standaloneChords[(k + 1) % standaloneChords.size]
+                    effectiveVerse.add(listOf(0.0f to c1, 0.62f to c2))
+                }
+            }
+        }
+        val effectiveChorus = if (chorusPatterns.isNotEmpty()) chorusPatterns else effectiveVerse
+
+        val outLines = mutableListOf<String>()
+        inChorus = false
+        var vIdx = 0
+        var cIdx = 0
+
+        for (raw in lines) {
+            val s = raw.trim()
+            if (s.isEmpty()) {
+                inChorus = false
+                outLines.add("")
+                continue
+            }
+            if (Regex("^(Rit\\.?|Rit:|Ritornello\\b)", RegexOption.IGNORE_CASE).containsMatchIn(s)) {
+                inChorus = true
+            }
+            if (isStructuralNonLyricLine(s)) {
+                outLines.add(s)
+                continue
+            }
+            if (s.contains('[') && s.contains(']')) {
+                outLines.add(s)
+                if (inChorus) cIdx++ else vIdx++
+                continue
+            }
+            val pat = if (inChorus) {
+                effectiveChorus[cIdx++ % effectiveChorus.size]
+            } else {
+                effectiveVerse[vIdx++ % effectiveVerse.size]
+            }
+            outLines.add(applyPatternToLyricLine(s, pat))
+        }
+
+        return outLines.joinToString("\n")
+    }
+
     /**
      * Converts raw copied text from Ultimate Guitar, Chordify, Accordi e Spartiti,
-     * or raw ChordPro (English or Italian) into clean normalized Italian ChordPro.
+     * or raw ChordPro (English or Italian) into clean normalized Italian ChordPro
+     * with chords propagated onto every lyric line.
      */
     fun convertRawTextToItalianChordPro(rawText: String): String {
         val normalizedNewlines = rawText.replace("\r\n", "\n").replace("\r", "\n")
@@ -331,9 +524,10 @@ object ItalianChordConverter {
         val existingBracketCount = CHORDPRO_TAG_REGEX.findAll(ugConverted).count()
         val lines = ugConverted.lines()
         if (existingBracketCount >= 3 && lines.none { isChordLine(it) }) {
-            return CHORDPRO_TAG_REGEX.replace(ugConverted) { m ->
+            val normalizedOnly = CHORDPRO_TAG_REGEX.replace(ugConverted) { m ->
                 "[${convertChordToItalian(m.groupValues[1])}]"
             }.trim()
+            return ensureChordsOnEveryLine(normalizedOnly)
         }
 
         val out = mutableListOf<String>()
@@ -346,16 +540,22 @@ object ItalianChordConverter {
                 continue
             }
             if (isChordLine(curr)) {
-                if (i + 1 < lines.size && lines[i + 1].isNotBlank() && !isChordLine(lines[i + 1])) {
-                    out.add(mergeChordAndLyricLines(curr, lines[i + 1].trimEnd()))
-                    i += 2
+                var combined = curr
+                var j = i + 1
+                while (j < lines.size && isChordLine(lines[j])) {
+                    combined = "$combined   ${lines[j].trim()}"
+                    j++
+                }
+                if (j < lines.size && lines[j].isNotBlank() && !isChordLine(lines[j])) {
+                    out.add(mergeChordAndLyricLines(combined, lines[j].trimEnd()))
+                    i = j + 1
                     continue
                 } else {
-                    val formatted = curr.trim().split(Regex("\\s+")).joinToString(" ") { tok ->
+                    val formatted = preprocessChordLine(combined.trim()).split(Regex("\\s+")).joinToString(" ") { tok ->
                         if (isChordToken(tok)) "[${convertChordToItalian(tok)}]" else tok
                     }
                     out.add(formatted)
-                    i++
+                    i = j
                     continue
                 }
             }
@@ -366,7 +566,8 @@ object ItalianChordConverter {
             out.add(lineOut)
             i++
         }
-        return out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+        val combinedText = out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+        return ensureChordsOnEveryLine(combinedText)
     }
 
     /**

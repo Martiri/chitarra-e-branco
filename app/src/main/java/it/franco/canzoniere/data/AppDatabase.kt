@@ -23,6 +23,8 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private const val TARGET_SEED_VERSION = 2
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -56,8 +58,11 @@ abstract class AppDatabase : RoomDatabase() {
         )
 
         suspend fun seedDatabaseIfNeeded(context: Context, db: AppDatabase) = withContext(Dispatchers.IO) {
+            val prefs = context.getSharedPreferences("canzoniere_seed", Context.MODE_PRIVATE)
+            val seededVersion = prefs.getInt("seeded_version", 0)
             val dao = db.songDao()
-            if (dao.countSongs() > 0) return@withContext
+            val existingCount = dao.countSongs()
+            if (existingCount > 0 && seededVersion >= TARGET_SEED_VERSION) return@withContext
 
             val jsonText = context.assets.open("songs_db.json").bufferedReader().use { it.readText() }
             val wrapperType = object : TypeToken<SeedAssetWrapper>() {}.type
@@ -81,10 +86,17 @@ abstract class AppDatabase : RoomDatabase() {
                     source = dto.source,
                 )
             }
-            // Insert in chunks to keep transaction light and populate FTS4 triggers cleanly
+            // Insert any missing/new songs without overwriting user preferences
             entities.chunked(250).forEach { chunk ->
                 dao.insertAllIgnore(chunk)
             }
+            // If upgrading an existing DB from v1.0.0 -> v1.1.0, refresh default PDF/Classic chorded songs
+            if (existingCount > 0) {
+                entities.filter { it.hasChords && it.chordProText.isNotBlank() }.forEach { song ->
+                    dao.refreshSeededChordsIfDefault(song.id, song.chordProText, song.source)
+                }
+            }
+            prefs.edit().putInt("seeded_version", TARGET_SEED_VERSION).apply()
         }
     }
 }

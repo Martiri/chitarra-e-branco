@@ -69,4 +69,25 @@ class ItalianChordConverterTest {
             assertNotNull("Expected fingering for $chord", ChordDiagramProvider.getFingering(chord))
         }
     }
+
+    @Test
+    fun multiStanzaSongPropagatesChordsToAllUnchordedLines() {
+        val raw = """
+            C                  G
+            Prima riga della prima strofa
+            Am                 F
+            Seconda riga della prima strofa
+
+            Prima riga della seconda strofa
+            Seconda riga della seconda strofa
+        """.trimIndent()
+        val converted = ItalianChordConverter.convertRawTextToItalianChordPro(raw)
+        val lyricLines = converted.lines().filter { it.isNotBlank() }
+        assertEquals(4, lyricLines.size)
+        lyricLines.forEach { line ->
+            assertTrue("Expected chord on line: $line", line.contains("[") && line.contains("]"))
+        }
+        assertTrue(lyricLines[2].contains("[Do]"))
+        assertTrue(lyricLines[3].contains("[Lam]"))
+    }
 }

@@ -130,6 +130,9 @@ interface SongDao {
     @Query("UPDATE songs SET chordProText = :chordProText, hasChords = 1, source = :source WHERE id = :id")
     suspend fun updateChords(id: String, chordProText: String, source: String)
 
+    @Query("UPDATE songs SET chordProText = :chordProText, hasChords = 1, source = :source WHERE id = :id AND (hasChords = 0 OR source IN ('CANZONIERE CFM.pdf', 'Preloaded Classic'))")
+    suspend fun refreshSeededChordsIfDefault(id: String, chordProText: String, source: String)
+
     @Query("UPDATE songs SET transposeSemitones = :semitones WHERE id = :id")
     suspend fun updateTranspose(id: String, semitones: Int)
 

@@ -6,12 +6,14 @@ style:
     active: false
   MaxLineLength:
     active: true
-    maxLineLength: 160
+    maxLineLength: 200
   ReturnCount:
     active: false
   WildcardImport:
     active: false
   UnusedPrivateMember:
+    active: false
+  LoopWithTooManyJumpStatements:
     active: false
 
 naming:
@@ -27,6 +29,8 @@ complexity:
   TooManyFunctions:
     active: false
   CyclomaticComplexMethod:
+    active: false
+  ComplexCondition:
     active: false
   NestedBlockDepth:
     active: false

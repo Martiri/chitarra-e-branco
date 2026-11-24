@@ -792,7 +792,7 @@ private fun SetlistSection(
             ) {
                 itemsIndexed(
                     items = setlist,
-                    key = { _, it -> it.id },
+                    key = { _, item -> item.id },
                     contentType = { _, _ -> "setlist_card" }
                 ) { index, song ->
                     Card(

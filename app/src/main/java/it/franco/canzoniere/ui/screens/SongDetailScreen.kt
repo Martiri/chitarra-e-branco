@@ -405,7 +405,7 @@ fun SongDetailScreen(
                                         .padding(horizontal = 8.dp)
                                 )
                                 Text(
-                                    text = "${String.format("%.1f", scrollSpeed)}x",
+                                    text = "${String.format(java.util.Locale.US, "%.1f", scrollSpeed)}x",
                                     style = TabularNumberStyle.copy(fontSize = 12.sp)
                                 )
                             }

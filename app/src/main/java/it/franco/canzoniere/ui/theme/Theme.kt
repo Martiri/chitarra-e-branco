@@ -3,70 +3,117 @@ package it.franco.canzoniere.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Acoustic Forest & Warm Wood Palette (Standard Mode)
-val ForestGreen = Color(0xFF1B4332)
-val ForestGreenLight = Color(0xFF2D6A4F)
-val WarmWood = Color(0xFFD97706)
-val WarmCream = Color(0xFFFDFBF7)
-val SurfaceCardLight = Color(0xFFF3EFE6)
-val TextPrimaryLight = Color(0xFF1B1B18)
-val ChordBlueLight = Color(0xFFB45309)
+@Immutable
+data class CanzoniereColors(
+    val bgBase: Color,
+    val bgSurface: Color,
+    val bgHover: Color,
+    val borderSubtle: Color,
+    val textPrimary: Color,
+    val textMuted: Color,
+    val accent: Color,
+    val accentSubtle: Color,
+    val success: Color,
+    val warning: Color,
+    val danger: Color,
+)
+
+// Default Dark Zinc Palette ("Anti-AI" Sober & High-Contrast)
+val DarkZincColors = CanzoniereColors(
+    bgBase = Color(0xFF09090B),
+    bgSurface = Color(0xFF121215),
+    bgHover = Color(0xFF18181B),
+    borderSubtle = Color(0xFF27272A),
+    textPrimary = Color(0xFFFAFAFA),
+    textMuted = Color(0xFFA1A1AA),
+    accent = Color(0xFF10B981),
+    accentSubtle = Color(0x2410B981),
+    success = Color(0xFF10B981),
+    warning = Color(0xFFF59E0B),
+    danger = Color(0xFFEF4444),
+)
 
 // Campfire OLED Mode ("Fuoco di Bivacco": #000000 OLED pure + night amber)
-val CampfireBlack = Color(0xFF000000)
-val CampfireSurface = Color(0xFF100C06)
-val CampfireSurfaceVariant = Color(0xFF1C140A)
-val CampfireAmberText = Color(0xFFFFB74D)
-val CampfireAmberMuted = Color(0xFFC48B45)
-val CampfireChordGold = Color(0xFFFF8F00)
-val CampfireChordHighlight = Color(0xFFFFD54F)
+val CampfireOledColors = CanzoniereColors(
+    bgBase = Color(0xFF000000),
+    bgSurface = Color(0xFF0D0904),
+    bgHover = Color(0xFF1A1208),
+    borderSubtle = Color(0xFF3A260D),
+    textPrimary = Color(0xFFFFB74D),
+    textMuted = Color(0xFFC48B45),
+    accent = Color(0xFFFF8F00),
+    accentSubtle = Color(0x29FF8F00),
+    success = Color(0xFFFFB74D),
+    warning = Color(0xFFFFD54F),
+    danger = Color(0xFFF87171),
+)
 
-private val StandardColorScheme = lightColorScheme(
-    primary = ForestGreen,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8F3DC),
-    onPrimaryContainer = Color(0xFF081C15),
-    secondary = WarmWood,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFEF3C7),
-    onSecondaryContainer = Color(0xFF78350F),
-    background = WarmCream,
-    onBackground = TextPrimaryLight,
-    surface = WarmCream,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = SurfaceCardLight,
-    onSurfaceVariant = Color(0xFF57534E),
-    outline = Color(0xFFD6D3CD)
+val LocalCanzoniereColors = staticCompositionLocalOf { DarkZincColors }
+
+object CanzoniereThemeTokens {
+    val colors: CanzoniereColors
+        @Composable
+        get() = LocalCanzoniereColors.current
+}
+
+val TabularNumberStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontFeatureSettings = "tnum"
+)
+
+private val StandardColorScheme = darkColorScheme(
+    primary = DarkZincColors.accent,
+    onPrimary = Color(0xFF042F2E),
+    primaryContainer = DarkZincColors.accentSubtle,
+    onPrimaryContainer = DarkZincColors.accent,
+    secondary = DarkZincColors.textMuted,
+    onSecondary = DarkZincColors.bgBase,
+    secondaryContainer = DarkZincColors.bgHover,
+    onSecondaryContainer = DarkZincColors.textPrimary,
+    background = DarkZincColors.bgBase,
+    onBackground = DarkZincColors.textPrimary,
+    surface = DarkZincColors.bgSurface,
+    onSurface = DarkZincColors.textPrimary,
+    surfaceVariant = DarkZincColors.bgSurface,
+    onSurfaceVariant = DarkZincColors.textMuted,
+    outline = DarkZincColors.borderSubtle,
+    error = DarkZincColors.danger,
+    onError = DarkZincColors.textPrimary,
 )
 
 private val CampfireColorScheme = darkColorScheme(
-    primary = CampfireChordGold,
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF2B1B05),
-    onPrimaryContainer = CampfireChordHighlight,
-    secondary = CampfireAmberText,
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF231607),
-    onSecondaryContainer = CampfireAmberText,
-    background = CampfireBlack,
-    onBackground = CampfireAmberText,
-    surface = CampfireBlack,
-    onSurface = CampfireAmberText,
-    surfaceVariant = CampfireSurfaceVariant,
-    onSurfaceVariant = CampfireAmberMuted,
-    outline = Color(0xFF422C10)
+    primary = CampfireOledColors.accent,
+    onPrimary = CampfireOledColors.bgBase,
+    primaryContainer = CampfireOledColors.accentSubtle,
+    onPrimaryContainer = CampfireOledColors.warning,
+    secondary = CampfireOledColors.textPrimary,
+    onSecondary = CampfireOledColors.bgBase,
+    secondaryContainer = CampfireOledColors.bgHover,
+    onSecondaryContainer = CampfireOledColors.textPrimary,
+    background = CampfireOledColors.bgBase,
+    onBackground = CampfireOledColors.textPrimary,
+    surface = CampfireOledColors.bgSurface,
+    onSurface = CampfireOledColors.textPrimary,
+    surfaceVariant = CampfireOledColors.bgSurface,
+    onSurfaceVariant = CampfireOledColors.textMuted,
+    outline = CampfireOledColors.borderSubtle,
+    error = CampfireOledColors.danger,
+    onError = CampfireOledColors.bgBase,
 )
 
 private val AppTypography = Typography(
-    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -77,9 +124,12 @@ fun CanzoniereTheme(
     campfireMode: Boolean,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (campfireMode) CampfireColorScheme else StandardColorScheme,
-        typography = AppTypography,
-        content = content
-    )
+    val tokens = if (campfireMode) CampfireOledColors else DarkZincColors
+    CompositionLocalProvider(LocalCanzoniereColors provides tokens) {
+        MaterialTheme(
+            colorScheme = if (campfireMode) CampfireColorScheme else StandardColorScheme,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }

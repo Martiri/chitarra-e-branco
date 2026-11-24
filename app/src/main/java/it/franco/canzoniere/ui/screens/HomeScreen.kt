@@ -2,6 +2,7 @@ package it.franco.canzoniere.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,12 +50,12 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +77,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +87,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.franco.canzoniere.data.AuthorGroup
 import it.franco.canzoniere.data.SongEntity
+import it.franco.canzoniere.ui.components.SongListSkeleton
+import it.franco.canzoniere.ui.theme.CanzoniereThemeTokens
+import it.franco.canzoniere.ui.theme.TabularNumberStyle
 import it.franco.canzoniere.ui.viewmodel.CanzoniereViewModel
 import it.franco.canzoniere.ui.viewmodel.MainTab
 import kotlinx.coroutines.launch
@@ -112,6 +118,8 @@ fun HomeScreen(
     val setlistSongs by viewModel.setlistSongs.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val colors = CanzoniereThemeTokens.colors
     val scope = rememberCoroutineScope()
     var showMenu by remember { mutableStateOf(false) }
     var showAddSongDialog by remember { mutableStateOf(false) }
@@ -155,34 +163,39 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing),
+        containerColor = colors.bgBase,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                title = {
-                    Column {
-                        Text(
-                            text = "Chitarra & Branco",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp
-                        )
-                        Text(
-                            text = if (campfireMode) "Modalità Fuoco di Bivacco (OLED)" else "Canzoniere Offline 120Hz",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.toggleCampfireMode() }) {
-                        Icon(
-                            imageVector = Icons.Default.LocalFireDepartment,
-                            contentDescription = "Modalità Fuoco di Bivacco",
-                            tint = if (campfireMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colors.bgSurface,
+                        titleContentColor = colors.textPrimary
+                    ),
+                    title = {
+                        Column {
+                            Text(
+                                text = "Chitarra & Branco",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 19.sp
+                            )
+                            Text(
+                                text = if (campfireMode) "Modalità Fuoco di Bivacco (OLED)" else "Canzoniere Offline 120Hz",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleCampfireMode()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.LocalFireDepartment,
+                                contentDescription = "Modalità Fuoco di Bivacco",
+                                tint = if (campfireMode) colors.accent else colors.textMuted
+                            )
+                        }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Menu")
@@ -218,14 +231,21 @@ fun HomeScreen(
                         }
                     }
                 }
-            )
+                )
+                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+            }
         },
         bottomBar = {
-            NavigationBar {
-                MainTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = { viewModel.selectTab(tab) },
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+                NavigationBar(containerColor = colors.bgSurface) {
+                    MainTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectTab(tab)
+                            },
                         icon = {
                             when (tab) {
                                 MainTab.SCOUT -> Box {
@@ -257,26 +277,20 @@ fun HomeScreen(
                     )
                 }
             }
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddSongDialog = true }) {
+            FloatingActionButton(
+                onClick = { showAddSongDialog = true },
+                containerColor = colors.accent,
+                contentColor = colors.bgBase
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Aggiungi brano")
             }
         }
     ) { innerPadding ->
         if (!isReady) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Indicizzazione Canzoniere Offline (2.000+ brani)...")
-                }
-            }
+            SongListSkeleton(modifier = Modifier.padding(innerPadding))
             return@Scaffold
         }
 
@@ -339,8 +353,8 @@ fun HomeScreen(
             if (searchQuery.isNotBlank() && selectedAuthor == null && !(groupByAuthor && (selectedTab == MainTab.ITALIANA || selectedTab == MainTab.ESTERI))) {
                 Text(
                     text = "Risultati globali: ${globalResults.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                    color = colors.textMuted,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                 )
                 SongListColumn(
@@ -373,8 +387,8 @@ fun HomeScreen(
                             if (activeAuthor == null) {
                                 Text(
                                     text = "${authors.size} autori in catalogo",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                                    color = colors.textMuted,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                                 )
                                 LazyColumn(
@@ -382,7 +396,11 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(authors, key = { it.authorNormalized }) { auth ->
+                                    items(
+                                        items = authors,
+                                        key = { it.authorNormalized },
+                                        contentType = { "author_card" }
+                                    ) { auth ->
                                         AuthorCard(
                                             author = auth,
                                             onClick = { viewModel.selectAuthor(auth) }
@@ -403,8 +421,8 @@ fun HomeScreen(
                                         Text(activeAuthor.author, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text(
                                             "${authorSongs.size} brani visualizzati",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                                            color = colors.textMuted
                                         )
                                     }
                                 }
@@ -510,12 +528,15 @@ private fun AuthorCard(
     author: AuthorGroup,
     onClick: () -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -525,23 +546,23 @@ private fun AuthorCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(author.author, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(author.author, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.textPrimary)
                 Text(
-                    text = "${author.totalCount} brani in catalogo" + (author.minYear?.let { " • dal $it" } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${author.totalCount} brani in catalogo" + (author.minYear?.let { " · dal $it" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium.merge(TabularNumberStyle),
+                    color = colors.textMuted
                 )
             }
             if (author.chordsCount > 0) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.accentSubtle
                 ) {
                     Text(
                         text = "${author.chordsCount} con accordi",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                        color = colors.accent
                     )
                 }
             }
@@ -555,12 +576,34 @@ private fun SongListColumn(
     onOpenSong: (SongEntity) -> Unit,
     onToggleSetlist: (SongEntity) -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
     if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Nessun brano trovato con questi filtri.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.TopStart
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+                border = BorderStroke(1.dp, colors.borderSubtle),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted)
+                    Text(
+                        text = "Nessun brano trovato con questi filtri.",
+                        color = colors.textMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         }
         return
     }
@@ -569,7 +612,11 @@ private fun SongListColumn(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(songs, key = { it.id }) { song ->
+        items(
+            items = songs,
+            key = { it.id },
+            contentType = { "song_card" }
+        ) { song ->
             SongItemCard(
                 song = song,
                 onClick = { onOpenSong(song) },
@@ -585,12 +632,16 @@ private fun SongItemCard(
     onClick: () -> Unit,
     onToggleSetlist: () -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -644,18 +695,21 @@ private fun SongItemCard(
                         }
                     }
                     Text(
-                        text = "${song.timeSignature} • ${song.bpm} BPM",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "${song.timeSignature} · ${song.bpm} BPM",
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                        color = colors.textMuted,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
             }
-            IconButton(onClick = onToggleSetlist) {
+            IconButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleSetlist()
+            }) {
                 Icon(
                     imageVector = if (song.setlistOrder != null) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
                     contentDescription = "Scaletta Cerchio",
-                    tint = if (song.setlistOrder != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (song.setlistOrder != null) colors.accent else colors.textMuted
                 )
             }
         }
@@ -696,26 +750,59 @@ private fun SetlistSection(
             }
         }
         if (setlist.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Tocca l'icona scaletta sui canti per preparare il Cerchio!",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp)
-                )
+            val colors = CanzoniereThemeTokens.colors
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.TopStart
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = null,
+                            tint = colors.textMuted
+                        )
+                        Text(
+                            text = "Tocca l'icona scaletta sui canti per preparare il Cerchio.",
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
             }
         } else {
+            val colors = CanzoniereThemeTokens.colors
+            val haptic = LocalHapticFeedback.current
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(setlist, key = { _, it -> it.id }) { index, song ->
+                itemsIndexed(
+                    items = setlist,
+                    key = { _, it -> it.id },
+                    contentType = { _, _ -> "setlist_card" }
+                ) { index, song ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenSong(song.id) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(14.dp)
+                        colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -725,22 +812,39 @@ private fun SetlistSection(
                         ) {
                             Text(
                                 text = "${index + 1}.",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(32.dp)
+                                style = TabularNumberStyle.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = colors.accent
+                                ),
+                                modifier = Modifier.width(34.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(song.subCategory, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(song.subCategory, style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                             }
-                            IconButton(enabled = index > 0, onClick = { onMove(index, -1) }) {
+                            IconButton(
+                                enabled = index > 0,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMove(index, -1)
+                                }
+                            ) {
                                 Icon(Icons.Default.ArrowUpward, contentDescription = "Su")
                             }
-                            IconButton(enabled = index < setlist.lastIndex, onClick = { onMove(index, 1) }) {
+                            IconButton(
+                                enabled = index < setlist.lastIndex,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMove(index, 1)
+                                }
+                            ) {
                                 Icon(Icons.Default.ArrowDownward, contentDescription = "Giù")
                             }
-                            IconButton(onClick = { onRemove(song) }) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRemove(song)
+                            }) {
                                 Icon(Icons.Default.Clear, contentDescription = "Rimuovi")
                             }
                         }

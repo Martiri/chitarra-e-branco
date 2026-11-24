@@ -1,5 +1,6 @@
 package it.franco.canzoniere.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -7,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+@Immutable
 data class AuthorGroup(
     val author: String,
     val authorNormalized: String,

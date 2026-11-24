@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.franco.canzoniere.ui.theme.CanzoniereThemeTokens
+import it.franco.canzoniere.ui.theme.TabularNumberStyle
 import it.franco.canzoniere.util.ChordDiagramProvider
 import it.franco.canzoniere.util.ChordFingering
 
@@ -31,14 +33,16 @@ fun ChordDiagramDialog(
     chordName: String,
     onDismiss: () -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
     val fingering = ChordDiagramProvider.getFingering(chordName)
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
         title = {
             Text(
                 text = "Accordo: $chordName",
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = colors.accent
             )
         },
         text = {
@@ -59,14 +63,14 @@ fun ChordDiagramDialog(
                     }
                     Text(
                         text = "Corde (Mi-La-Re-Sol-Si-mi): $fretDesc",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                        color = colors.textMuted
                     )
                     if (fingering.startFret > 1) {
                         Text(
                             text = "Posizione dal ${fingering.startFret}° tasto",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            style = MaterialTheme.typography.labelMedium.merge(TabularNumberStyle),
+                            color = colors.accent
                         )
                     }
                 } else {
@@ -87,9 +91,11 @@ fun ChordDiagramDialog(
 
 @Composable
 private fun GuitarFretboardCanvas(fingering: ChordFingering) {
-    val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-    val dotColor = MaterialTheme.colorScheme.primary
-    val onDotColor = MaterialTheme.colorScheme.onPrimary
+    val colors = CanzoniereThemeTokens.colors
+    val lineColor = colors.textPrimary.copy(alpha = 0.65f)
+    val dotColor = colors.accent
+    val onDotColor = colors.bgBase
+    val mutedColor = colors.danger.copy(alpha = 0.85f)
 
     Canvas(
         modifier = Modifier
@@ -160,8 +166,8 @@ private fun GuitarFretboardCanvas(fingering: ChordFingering) {
                 // Muted X above nut
                 val r = 7f
                 val y = topOffset - 15f
-                drawLine(Color.Red.copy(alpha = 0.8f), Offset(x - r, y - r), Offset(x + r, y + r), 3f)
-                drawLine(Color.Red.copy(alpha = 0.8f), Offset(x - r, y + r), Offset(x + r, y - r), 3f)
+                drawLine(mutedColor, Offset(x - r, y - r), Offset(x + r, y + r), 3f)
+                drawLine(mutedColor, Offset(x - r, y + r), Offset(x + r, y - r), 3f)
             } else if (fret == 0) {
                 // Open O above nut
                 drawCircle(

@@ -1,9 +1,12 @@
 package it.franco.canzoniere.util
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Guitar chord diagram fingering data for Italian chord names.
  * frets: 6 strings from Low E (6th) to High E (1st); -1 = muted (X), 0 = open (O), >0 = fret number.
  */
+@Immutable
 data class ChordFingering(
     val name: String,
     val frets: List<Int>,

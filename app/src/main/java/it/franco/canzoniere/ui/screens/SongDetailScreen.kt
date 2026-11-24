@@ -7,6 +7,10 @@ import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -51,9 +56,9 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +84,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,10 +95,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.franco.canzoniere.data.SongEntity
 import it.franco.canzoniere.ui.components.ChordDiagramDialog
+import it.franco.canzoniere.ui.components.InlineLoadingIndicator
+import it.franco.canzoniere.ui.components.SongDetailSkeleton
 import it.franco.canzoniere.ui.components.WebChordGrabberSheet
-import it.franco.canzoniere.ui.theme.CampfireChordGold
-import it.franco.canzoniere.ui.theme.CampfireChordHighlight
-import it.franco.canzoniere.ui.theme.ChordBlueLight
+import it.franco.canzoniere.ui.theme.CanzoniereThemeTokens
+import it.franco.canzoniere.ui.theme.TabularNumberStyle
 import it.franco.canzoniere.ui.viewmodel.CanzoniereViewModel
 import it.franco.canzoniere.util.ChordFetchResult
 import it.franco.canzoniere.util.ChordLyricSegment
@@ -114,6 +123,8 @@ fun SongDetailScreen(
     val campfireMode by viewModel.campfireMode.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val colors = CanzoniereThemeTokens.colors
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
 
@@ -127,9 +138,12 @@ fun SongDetailScreen(
 
     val song = songState
     if (song == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        SongDetailSkeleton(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.bgBase)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        )
         return
     }
 
@@ -252,152 +266,175 @@ fun SongDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing),
+        containerColor = colors.bgBase,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
-                    }
-                },
-                title = {
-                    Column {
-                        Text(song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = "${song.author}${song.year?.let { " ($it)" } ?: ""}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.toggleCampfireMode() }) {
-                        Icon(
-                            Icons.Default.LocalFireDepartment,
-                            contentDescription = "Modalità Fuoco di Bivacco",
-                            tint = if (campfireMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            grabberInitialRaw = song.chordProText
-                            grabberUrl = null
-                            showGrabberSheet = true
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
                         }
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Modifica / Cattura accordi")
+                    },
+                    title = {
+                        Column {
+                            Text(song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${song.author}${song.year?.let { " ($it)" } ?: ""}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleCampfireMode()
+                        }) {
+                            Icon(
+                                Icons.Default.LocalFireDepartment,
+                                contentDescription = "Modalità Fuoco di Bivacco",
+                                tint = if (campfireMode) colors.accent else colors.textMuted
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                grabberInitialRaw = song.chordProText
+                                grabberUrl = null
+                                showGrabberSheet = true
+                            }
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Modifica / Cattura accordi")
+                        }
                     }
-                }
-            )
+                )
+                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+            }
         },
         bottomBar = {
             Surface(
-                tonalElevation = 4.dp,
-                color = MaterialTheme.colorScheme.surfaceVariant
+                tonalElevation = 0.dp,
+                color = colors.bgSurface
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Transpose + Font + Auto-Scroll row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Transpose -1 / +1
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                modifier = Modifier.size(34.dp),
-                                onClick = { viewModel.updateTranspose(song.id, song.transposeSemitones - 1) }
-                            ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Trasponi -1")
-                            }
-                            Text(
-                                text = "Tono ${if (song.transposeSemitones > 0) "+${song.transposeSemitones}" else song.transposeSemitones}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            IconButton(
-                                modifier = Modifier.size(34.dp),
-                                onClick = { viewModel.updateTranspose(song.id, song.transposeSemitones + 1) }
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Trasponi +1")
-                            }
-                        }
-
-                        // Font A- / A+
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(13f) }) {
-                                Text("A-", fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(28f) }) {
-                                Text("A+", fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        // Auto-Scroll Toggle
-                        FilterChip(
-                            selected = autoScrollEnabled,
-                            onClick = { autoScrollEnabled = !autoScrollEnabled },
-                            label = { Text(if (autoScrollEnabled) "Stop Scroll" else "Scroll 120Hz", fontSize = 12.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (autoScrollEnabled) Icons.Default.Stop else Icons.Default.SlowMotionVideo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
-
-                    if (autoScrollEnabled) {
+                        // Transpose + Font + Auto-Scroll row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Velocità:", fontSize = 12.sp)
-                            Slider(
-                                value = scrollSpeed,
-                                onValueChange = {
-                                    scrollSpeed = it
-                                    viewModel.updateScrollSpeed(song.id, it)
-                                },
-                                valueRange = 0.3f..3.5f,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 8.dp)
-                            )
-                            Text("${String.format("%.1f", scrollSpeed)}x", fontSize = 12.sp)
-                        }
-                    }
-
-                    if (setlistIdx >= 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedButton(
-                                enabled = setlistIdx > 0,
-                                onClick = { onOpenSong(setlistSongs[setlistIdx - 1].id) }
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                                Text("Precedente")
+                            // Transpose -1 / +1
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.updateTranspose(song.id, song.transposeSemitones - 1)
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Trasponi -1")
+                                }
+                                Text(
+                                    text = "Tono ${if (song.transposeSemitones > 0) "+${song.transposeSemitones}" else song.transposeSemitones}",
+                                    style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                )
+                                IconButton(
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.updateTranspose(song.id, song.transposeSemitones + 1)
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Trasponi +1")
+                                }
                             }
-                            Text(
-                                text = "Cerchio ${setlistIdx + 1}/${setlistSongs.size}",
-                                modifier = Modifier.align(Alignment.CenterVertically),
-                                fontWeight = FontWeight.Bold
+
+                            // Font A- / A+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(13f) }) {
+                                    Text("A-", fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(28f) }) {
+                                    Text("A+", fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            // Auto-Scroll Toggle
+                            FilterChip(
+                                selected = autoScrollEnabled,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    autoScrollEnabled = !autoScrollEnabled
+                                },
+                                label = { Text(if (autoScrollEnabled) "Stop Scroll" else "Scroll 120Hz", fontSize = 12.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (autoScrollEnabled) Icons.Default.Stop else Icons.Default.SlowMotionVideo,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             )
-                            OutlinedButton(
-                                enabled = setlistIdx < setlistSongs.lastIndex,
-                                onClick = { onOpenSong(setlistSongs[setlistIdx + 1].id) }
+                        }
+
+                        if (autoScrollEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Successivo")
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                                Text("Velocità:", fontSize = 12.sp, color = colors.textMuted)
+                                Slider(
+                                    value = scrollSpeed,
+                                    onValueChange = {
+                                        scrollSpeed = it
+                                        viewModel.updateScrollSpeed(song.id, it)
+                                    },
+                                    valueRange = 0.3f..3.5f,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 8.dp)
+                                )
+                                Text(
+                                    text = "${String.format("%.1f", scrollSpeed)}x",
+                                    style = TabularNumberStyle.copy(fontSize = 12.sp)
+                                )
+                            }
+                        }
+
+                        if (setlistIdx >= 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                OutlinedButton(
+                                    enabled = setlistIdx > 0,
+                                    onClick = { onOpenSong(setlistSongs[setlistIdx - 1].id) }
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                                    Text("Precedente")
+                                }
+                                Text(
+                                    text = "Cerchio ${setlistIdx + 1}/${setlistSongs.size}",
+                                    modifier = Modifier.align(Alignment.CenterVertically),
+                                    style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold)
+                                )
+                                OutlinedButton(
+                                    enabled = setlistIdx < setlistSongs.lastIndex,
+                                    onClick = { onOpenSong(setlistSongs[setlistIdx + 1].id) }
+                                ) {
+                                    Text("Successivo")
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                                }
                             }
                         }
                     }
@@ -505,25 +542,30 @@ fun SongDetailScreen(
             if (!song.hasChords || transposedChordPro.isBlank()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    shape = RoundedCornerShape(16.dp)
+                    colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "Accordi non ancora salvati offline per questo brano.",
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "Premi il pulsante qui sotto per cercarli online, tradurli automaticamente in notazione italiana (Do, Re, Mi...) e salvarli per sempre nel telefono.",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textMuted
                         )
                         Button(
                             enabled = !isFetchingOnline,
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 isFetchingOnline = true
                                 scope.launch {
                                     when (val res = viewModel.tryAutoFetchChords(song)) {
@@ -541,7 +583,7 @@ fun SongDetailScreen(
                             }
                         ) {
                             if (isFetchingOnline) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                InlineLoadingIndicator()
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Ricerca accordi...")
                             } else {
@@ -554,8 +596,8 @@ fun SongDetailScreen(
                 }
             } else {
                 val lines = remember(transposedChordPro) { transposedChordPro.lines() }
-                val chordColor = if (campfireMode) CampfireChordGold else ChordBlueLight
-                val chordBg = if (campfireMode) CampfireChordHighlight.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                val chordColor = colors.accent
+                val chordBg = colors.accentSubtle
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -570,7 +612,10 @@ fun SongDetailScreen(
                                 fontSizeSp = fontSizeSp,
                                 chordColor = chordColor,
                                 chordBg = chordBg,
-                                onChordClick = { chord -> selectedChordForDiagram = chord }
+                                onChordClick = { chord ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedChordForDiagram = chord
+                                }
                             )
                         }
                     }
@@ -613,6 +658,8 @@ private fun RhythmBoxCard(
     onBpmDelta: (Int) -> Unit,
     onToggleTimeSig: () -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
+    val haptic = LocalHapticFeedback.current
     val totalBeats = when {
         song.timeSignature.startsWith("3") -> 3
         song.timeSignature.startsWith("6") -> 6
@@ -620,8 +667,10 @@ private fun RhythmBoxCard(
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -629,41 +678,70 @@ private fun RhythmBoxCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.clickable(onClick = onToggleTimeSig)
+                        color = colors.accentSubtle,
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleTimeSig()
+                            }
                     ) {
-                        Text(
-                            text = song.timeSignature,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                            Text(
+                                text = song.timeSignature,
+                                style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold, color = colors.accent)
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(modifier = Modifier.size(28.dp), onClick = { onBpmDelta(-5) }) {
-                            Icon(Icons.Default.Remove, contentDescription = "-5 BPM", modifier = Modifier.size(16.dp))
+                        IconButton(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBpmDelta(-5)
+                            }
+                        ) {
+                            Icon(Icons.Default.Remove, contentDescription = "-5 BPM", modifier = Modifier.size(18.dp))
                         }
-                        Text("${song.bpm} BPM", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        IconButton(modifier = Modifier.size(28.dp), onClick = { onBpmDelta(5) }) {
-                            Icon(Icons.Default.Add, contentDescription = "+5 BPM", modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "${song.bpm} BPM",
+                            style = TabularNumberStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        )
+                        IconButton(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBpmDelta(5)
+                            }
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "+5 BPM", modifier = Modifier.size(18.dp))
                         }
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(modifier = Modifier.size(32.dp), onClick = onToggleSound) {
+                    IconButton(
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleSound()
+                        }
+                    ) {
                         Icon(
                             imageVector = if (metroSound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                             contentDescription = "Suono metronomo",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     FilterChip(
                         selected = metroPlaying,
-                        onClick = onToggleMetro,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleMetro()
+                        },
                         label = { Text(if (metroPlaying) "Stop" else "Metro", fontSize = 12.sp) }
                     )
                 }
@@ -678,18 +756,30 @@ private fun RhythmBoxCard(
                     text = "Pennate: ${song.strummingPattern}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = colors.accent
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     for (b in 1..totalBeats) {
                         val active = metroPlaying && metroBeat == b
+                        val beatScale by animateFloatAsState(
+                            targetValue = if (active) 1.32f else 1.0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "beat_scale_$b"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(if (b == 1) 12.dp else 9.dp)
+                                .graphicsLayer {
+                                    scaleX = beatScale
+                                    scaleY = beatScale
+                                }
                                 .clip(CircleShape)
                                 .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    if (active) colors.accent
+                                    else colors.borderSubtle
                                 )
                         )
                     }
@@ -712,10 +802,14 @@ private fun PracticeAudioPlayerCard(
     onSelectSpeed: (Float) -> Unit,
     onOpenYouTube: () -> Unit,
 ) {
+    val colors = CanzoniereThemeTokens.colors
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -761,18 +855,26 @@ private fun PracticeAudioPlayerCard(
                         valueRange = 0f..audioDurationMs.coerceAtLeast(1).toFloat(),
                         modifier = Modifier.weight(1f)
                     )
+                    Text(
+                        text = "${formatAudioMs(audioPositionMs)}/${formatAudioMs(audioDurationMs)}",
+                        style = TabularNumberStyle.copy(fontSize = 11.sp, color = colors.textMuted),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Velocità:", fontSize = 12.sp)
+                    Text("Velocità:", fontSize = 12.sp, color = colors.textMuted)
                     listOf(0.75f, 0.85f, 1.0f).forEach { spd ->
                         FilterChip(
                             selected = kotlin.math.abs(audioSpeed - spd) < 0.01f,
-                            onClick = { onSelectSpeed(spd) },
-                            label = { Text("${spd}x", fontSize = 12.sp) }
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectSpeed(spd)
+                            },
+                            label = { Text("${spd}x", style = TabularNumberStyle.copy(fontSize = 12.sp)) }
                         )
                     }
                 }
@@ -881,4 +983,11 @@ private fun groupSegmentsIntoWordClusters(segments: List<ChordLyricSegment>): Li
         result.add(currentCluster)
     }
     return result
+}
+
+private fun formatAudioMs(ms: Int): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    val mins = totalSec / 60
+    val secs = totalSec % 60
+    return "%d:%02d".format(mins, secs)
 }

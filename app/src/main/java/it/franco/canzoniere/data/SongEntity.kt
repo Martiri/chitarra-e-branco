@@ -1,9 +1,11 @@
 package it.franco.canzoniere.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+@Immutable
 @Entity(
     tableName = "songs",
     indices = [

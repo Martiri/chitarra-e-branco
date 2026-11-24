@@ -75,8 +75,8 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x ./gradlew
 
-      - name: Run Android JVM Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+      - name: Run Lint, Detekt & Unit Tests
+        run: ./gradlew lint detekt testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build Signed Release APK
         env:
@@ -108,7 +108,8 @@ jobs:
           APK_GENERIC="chitarra-e-branco-release.apk"
           cat << EOF > release_notes.md
           ### Chitarra & Branco ${TAG} (POCO F7 / Android 16 & HyperOS 3)
-          - **100% Offline Database (Room + FTS4)**: oltre **2.150 brani indicizzati**, inclusi tutti i 140 canti Scout, Giungla/Bosco, Liturgia e 14 Canoni di Taizé estratti da \`CANZONIERE CFM.pdf\`, più 60 classici italiani ('60–Oggi) ed esteri completi di accordi.
+          - **Design System "Anti-AI" Dark Zinc**: interfaccia scura ad alto contrasto (`#09090B` / `#121215` / `#10B981`) con bordi `1dp` flat, numeri tabellari (`tnum`), Skeleton Loader GPU-only, target touch `>= 48dp`, feedback aptico e animazioni `spring()` a 120 Hz.
+          - **100% Offline Database (Room + FTS4)**: **2.401 brani indicizzati**, inclusi tutti i 154 canti Scout, Giungla/Bosco, Liturgia e 14 Canoni di Taizé estratti da `CANZONIERE CFM.pdf`, più 60 classici italiani ('60–Oggi) ed esteri completi di accordi.
           - **Ricerca Istantanea & Vista Per Autore**: ricerca globale accent-insensitive su titolo, autore e testi + filtro per decennio e **Scaletta Cerchio** ordinabile.
           - **Online -> Offline Accordi in 1 Tap**: auto-fetch + WebView DOM grabber con conversione automatica in **notazione italiana** (`Do, Re, Mi, Fa, Sol, La, Si`) + import/export JSON.
           - **Allenamento Live & Fuoco di Bivacco**: Box Ritmo (`4/4`, `3/4`, `6/8`) con BPM e pennate, Mini-Metronomo AudioTrack, **Modalità Canzone Sotto** (`.mp3`/`.m4a` a `0.75x`/`0.85x`/`1.0x`), diagrammi chitarra al tap sull'accordo, trasposizione semitoni + Capotasto, auto-scroll 120 Hz, `FLAG_KEEP_SCREEN_ON` e **Modalità Fuoco di Bivacco (`#000000` OLED)**.

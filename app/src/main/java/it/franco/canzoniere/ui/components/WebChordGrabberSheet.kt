@@ -44,12 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import it.franco.canzoniere.ui.theme.CanzoniereThemeTokens
 import it.franco.canzoniere.util.ChordFetcherService
 import it.franco.canzoniere.util.ItalianChordConverter
 import org.json.JSONTokener
@@ -74,15 +77,19 @@ fun WebChordGrabberSheet(
     var rawPasteText by remember { mutableStateOf(initialRawText) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    val colors = CanzoniereThemeTokens.colors
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        containerColor = colors.bgSurface,
     ) {
         Scaffold(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(640.dp),
+            containerColor = colors.bgBase,
             topBar = {
                 Column {
                     TopAppBar(

@@ -1,8 +1,10 @@
 package it.franco.canzoniere.util
 
+import androidx.compose.runtime.Immutable
 import java.text.Normalizer
 import java.util.Locale
 
+@Immutable
 data class ChordLyricSegment(
     val chord: String?,
     val lyric: String,

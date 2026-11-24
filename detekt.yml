@@ -5,8 +5,7 @@ style:
   MagicNumber:
     active: false
   MaxLineLength:
-    active: true
-    maxLineLength: 200
+    active: false
   ReturnCount:
     active: false
   WildcardImport:

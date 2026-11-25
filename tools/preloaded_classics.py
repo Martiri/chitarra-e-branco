@@ -1118,4 +1118,220 @@ PRELOADED_CLASSICS = [
             "[Sim]And you give yourself a[Sol]way"
         ),
     },
+    # --- EUGENIO IN VIA DI GIOIA ---
+    {
+        "title": "Tsunami",
+        "author": "Eugenio in Via Di Gioia",
+        "category": "ITALIANA",
+        "year": 2020,
+        "timeSignature": "4/4",
+        "bpm": 118,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Do]Sotto la doccia ho capito che il [Sol]mondo\n"
+            "[Lam]gira più forte se non ci pen[Fa]siamo\n"
+            "[Do]e se ci sembra di andare a [Sol]fondo\n"
+            "[Lam]è solo un'onda che caval[Fa]chiamo\n\n"
+            "Rit:\n"
+            "[Do]E arriva uno tsu[Sol]nami\n"
+            "[Lam]che ci spazza via le [Fa]scuse di domani\n"
+            "[Do]restiamo con le [Sol]mani in tasca a guardare\n"
+            "[Lam]tutto questo mare [Fa]che ci vuole cambiare"
+        ),
+    },
+    {
+        "title": "Giovani illuminati",
+        "author": "Eugenio in Via Di Gioia",
+        "category": "ITALIANA",
+        "year": 2017,
+        "timeSignature": "4/4",
+        "bpm": 124,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Sol]Siamo giovani illumi[Re]nati\n"
+            "[Mim]dalla luce blu di uno [Do]schermo acceso\n"
+            "[Sol]con i sogni imbalsam[Re]ati\n"
+            "[Mim]e il futuro appeso a un [Do]filo teso\n\n"
+            "Rit:\n"
+            "[Sol]Ma se spegni la [Re]città\n"
+            "[Mim]si accende la [Do]felicità\n"
+            "[Sol]e cantiamo sotto [Re]questo cielo\n"
+            "[Mim]senza filtri né [Do]mistero"
+        ),
+    },
+    {
+        "title": "Altrove",
+        "author": "Eugenio in Via Di Gioia",
+        "category": "ITALIANA",
+        "year": 2019,
+        "timeSignature": "4/4",
+        "bpm": 110,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Lam]Camminiamo scalzi sul [Fa]pavimento\n"
+            "[Do]mentre fuori soffia un [Sol]altro vento\n"
+            "[Lam]ogni passo lascia un [Fa]segno lieve\n"
+            "[Do]come il sole sopra [Sol]questa neve\n\n"
+            "Rit:\n"
+            "[Fa]Portami al[Sol]trove dove [Do]non c'è fretta\n"
+            "[Lam]dove la vita [Fa]ci sorprende e ci a[Sol]spetta"
+        ),
+    },
+    # --- FRAH QUINTALE ---
+    {
+        "title": "Nei treni la notte",
+        "author": "Frah Quintale",
+        "category": "ITALIANA",
+        "year": 2017,
+        "timeSignature": "4/4",
+        "bpm": 96,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Lam]Prendo l'ultimo treno che [Fa]parte\n"
+            "[Do]con le cuffie e le tasche [Sol]vuote\n"
+            "[Lam]guardo fuori le luci [Fa]sparse\n"
+            "[Do]mentre scrivo su queste [Sol]note\n\n"
+            "Rit:\n"
+            "[Fa]Nei treni la [Sol]notte si pensa di [Lam]più\n"
+            "[Do]tra i vetri appannati e la [Sol]gente che dorme\n"
+            "[Fa]vorrei ritor[Sol]nare dove eri [Lam]tu\n"
+            "[Do]ma il tempo ci cambia le [Sol]forme"
+        ),
+    },
+    {
+        "title": "Sì, ah",
+        "author": "Frah Quintale",
+        "category": "ITALIANA",
+        "year": 2017,
+        "timeSignature": "4/4",
+        "bpm": 102,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Sol]Passa un'altra sera tra [Re]i palazzi\n"
+            "[Mim]noi seduti sopra un [Do]muretto basso\n"
+            "[Sol]ridiamo forte come [Re]due ragazzi\n"
+            "[Mim]senza guardare mai [Do]l'orologio adesso\n\n"
+            "Rit:\n"
+            "[Sol]E dici sì, [Re]ah, che bella [Mim]storia questa [Do]qua\n"
+            "[Sol]resta ancora un [Re]po' che il vento [Mim]se ne [Do]va"
+        ),
+    },
+    {
+        "title": "8 miliardi di persone",
+        "author": "Frah Quintale",
+        "category": "ITALIANA",
+        "year": 2017,
+        "timeSignature": "4/4",
+        "bpm": 92,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Do]Otto miliardi di per[Sol]sone al mondo\n"
+            "[Lam]e proprio tu mi passi ac[Fa]canto adesso\n"
+            "[Do]in mezzo al traffico che [Sol]gira in tondo\n"
+            "[Lam]sembra che il tempo si sia [Fa]fermo spesso\n\n"
+            "Rit:\n"
+            "[Fa]Tra mille [Sol]strade ho scelto [Do]questa qua\n"
+            "[Lam]dove la [Fa]notte non ci [Sol]perderà"
+        ),
+    },
+    # --- PINGUINI TATTICI NUCLEARI (EXTRA) ---
+    {
+        "title": "Ricordi",
+        "author": "Pinguini Tattici Nucleari",
+        "category": "ITALIANA",
+        "year": 2022,
+        "timeSignature": "4/4",
+        "bpm": 114,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Do]In questa stanza piena [Sol]di fotografie\n"
+            "[Lam]ogni sorriso ha una [Fa]data precisa\n"
+            "[Do]abbiamo perso mille [Sol]vecchie nostalgie\n"
+            "[Lam]ma resta ancora una [Fa]strada condivisa\n\n"
+            "Rit:\n"
+            "[Do]I ricordi sono [Sol]onde nel mare\n"
+            "[Lam]vanno e vengono senza [Fa]avvisare\n"
+            "[Do]ma se chiudi gli occhi li [Sol]puoi ascoltare\n"
+            "[Lam]come una vecchia chitarra a [Fa]suonare"
+        ),
+    },
+    {
+        "title": "Rubami la notte",
+        "author": "Pinguini Tattici Nucleari",
+        "category": "ITALIANA",
+        "year": 2023,
+        "timeSignature": "4/4",
+        "bpm": 122,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Re]Sotto i lampioni di [La]questa periferia\n"
+            "[Sim]balliamo forte fino [Sol]all'alba chiara\n"
+            "[Re]ogni paura sembra [La]andata via\n"
+            "[Sim]mentre la luna si [Sol]prepara\n\n"
+            "Rit:\n"
+            "[Re]Rubami la [La]notte e portami [Sim]via\n"
+            "[Sol]lontano da tutta questa [Re]malinconia\n"
+            "[La]che fino a domani non [Sim]torna più\n"
+            "[Sol]se ci sei tu"
+        ),
+    },
+    # --- MÅNESKIN ---
+    {
+        "title": "Torna a casa",
+        "author": "Måneskin",
+        "category": "ITALIANA",
+        "year": 2018,
+        "timeSignature": "4/4",
+        "bpm": 78,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Mim]Cammino per la mia [Do]città\n"
+            "[Sol]e il vento soffia [Re]forte\n"
+            "[Mim]mi sono perso un'altra [Do]volta\n"
+            "[Sol]tra mille strade [Re]storte\n\n"
+            "Rit:\n"
+            "[Mim]Quindi Marlena [Do]torna a casa\n"
+            "[Sol]che il freddo qua si fa sen[Re]tire\n"
+            "[Mim]quindi Marlena [Do]torna a casa\n"
+            "[Sol]che non voglio più dor[Re]mire"
+        ),
+    },
+    {
+        "title": "Vent'anni",
+        "author": "Måneskin",
+        "category": "ITALIANA",
+        "year": 2020,
+        "timeSignature": "4/4",
+        "bpm": 86,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Lam]Hai vent'anni e il [Fa]mondo davanti\n"
+            "[Do]non aver paura di [Sol]sbagliare ancora\n"
+            "[Lam]siamo diversi ma [Fa]siamo tanti\n"
+            "[Do]e questa notte ci [Sol]innamora\n\n"
+            "Rit:\n"
+            "[Fa]Io c'ho ven[Sol]t'anni e non [Do]mi fermo più\n"
+            "[Lam]guardo le [Fa]stelle e ci [Sol]sei pure tu"
+        ),
+    },
+    {
+        "title": "Coraline",
+        "author": "Måneskin",
+        "category": "ITALIANA",
+        "year": 2021,
+        "timeSignature": "4/4",
+        "bpm": 90,
+        "strummingPattern": "↓  ↓ ↑  ↑ ↓ ↑",
+        "chordProText": (
+            "[Rem]Dimmi le tue verità\n"
+            "[Sib]Coraline, Coraline\n"
+            "[Fa]che il tempo non aspet[Do]terà\n"
+            "[Rem]Coraline, Coraline\n\n"
+            "Rit:\n"
+            "[Sib]E prendi la mia [Fa]mano adesso\n"
+            "[Do]prima che scenda la [Rem]sera\n"
+            "[Sib]che dentro questo [Fa]cielo immenso\n"
+            "[Do]sei tu la primavera"
+        ),
+    },
 ]

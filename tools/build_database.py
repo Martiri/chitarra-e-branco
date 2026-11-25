@@ -90,6 +90,8 @@ ITALIAN_AUTHORS = [
     ("Ultimo", "2010s"),
     ("Pinguini Tattici Nucleari", "2020s"),
     ("Måneskin", "2020s"),
+    ("Eugenio in Via Di Gioia", "2010s"),
+    ("Frah Quintale", "2010s"),
     ("Annalisa", "2010s"),
     ("Angelina Mango", "2020s"),
     ("Blanco", "2020s"),

@@ -17,8 +17,10 @@ import androidx.compose.ui.unit.sp
 data class CanzoniereColors(
     val bgBase: Color,
     val bgSurface: Color,
+    val bgGlass: Color,
     val bgHover: Color,
     val borderSubtle: Color,
+    val borderGlass: Color,
     val textPrimary: Color,
     val textMuted: Color,
     val accent: Color,
@@ -28,12 +30,14 @@ data class CanzoniereColors(
     val danger: Color,
 )
 
-// Default Dark Zinc Palette ("Anti-AI" Sober & High-Contrast)
+// Default Dark Zinc Palette ("Anti-AI" Sober, Soft & High-Contrast)
 val DarkZincColors = CanzoniereColors(
     bgBase = Color(0xFF09090B),
     bgSurface = Color(0xFF121215),
-    bgHover = Color(0xFF18181B),
+    bgGlass = Color(0xD9121215),
+    bgHover = Color(0xFF1A1A1F),
     borderSubtle = Color(0xFF27272A),
+    borderGlass = Color(0x14FFFFFF),
     textPrimary = Color(0xFFFAFAFA),
     textMuted = Color(0xFFA1A1AA),
     accent = Color(0xFF10B981),
@@ -47,8 +51,10 @@ val DarkZincColors = CanzoniereColors(
 val CampfireOledColors = CanzoniereColors(
     bgBase = Color(0xFF000000),
     bgSurface = Color(0xFF0D0904),
+    bgGlass = Color(0xE00D0904),
     bgHover = Color(0xFF1A1208),
     borderSubtle = Color(0xFF3A260D),
+    borderGlass = Color(0x24FFB74D),
     textPrimary = Color(0xFFFFB74D),
     textMuted = Color(0xFFC48B45),
     accent = Color(0xFFFF8F00),

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -168,7 +169,7 @@ fun HomeScreen(
             Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = colors.bgSurface,
+                        containerColor = colors.bgGlass,
                         titleContentColor = colors.textPrimary
                     ),
                     title = {
@@ -232,13 +233,13 @@ fun HomeScreen(
                     }
                 }
                 )
-                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+                HorizontalDivider(thickness = 1.dp, color = colors.borderGlass)
             }
         },
         bottomBar = {
             Column {
-                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
-                NavigationBar(containerColor = colors.bgSurface) {
+                HorizontalDivider(thickness = 1.dp, color = colors.borderGlass)
+                NavigationBar(containerColor = colors.bgGlass) {
                     MainTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
@@ -282,6 +283,7 @@ fun HomeScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddSongDialog = true },
+                shape = CircleShape,
                 containerColor = colors.accent,
                 contentColor = colors.bgBase
             ) {
@@ -393,8 +395,8 @@ fun HomeScreen(
                                 )
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 92.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     items(
                                         items = authors,
@@ -534,9 +536,9 @@ private fun AuthorCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        border = BorderStroke(1.dp, colors.borderGlass),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -609,8 +611,8 @@ private fun SongListColumn(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 92.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(
             items = songs,
@@ -639,9 +641,9 @@ private fun SongItemCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        border = BorderStroke(1.dp, colors.borderGlass),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -787,8 +789,8 @@ private fun SetlistSection(
             val haptic = LocalHapticFeedback.current
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 itemsIndexed(
                     items = setlist,

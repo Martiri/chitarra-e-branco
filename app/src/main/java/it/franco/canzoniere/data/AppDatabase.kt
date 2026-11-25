@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import it.franco.canzoniere.util.ItalianChordConverter
@@ -23,7 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        private const val TARGET_SEED_VERSION = 2
+        private const val TARGET_SEED_VERSION = 3
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -86,14 +87,15 @@ abstract class AppDatabase : RoomDatabase() {
                     source = dto.source,
                 )
             }
-            // Insert any missing/new songs without overwriting user preferences
-            entities.chunked(250).forEach { chunk ->
-                dao.insertAllIgnore(chunk)
-            }
-            // If upgrading an existing DB from v1.0.0 -> v1.1.0, refresh default PDF/Classic chorded songs
-            if (existingCount > 0) {
-                entities.filter { it.hasChords && it.chordProText.isNotBlank() }.forEach { song ->
-                    dao.refreshSeededChordsIfDefault(song.id, song.chordProText, song.source)
+            // Run bulk insert + chord refresh in a single SQLite transaction for fast startup
+            db.withTransaction {
+                entities.chunked(250).forEach { chunk ->
+                    dao.insertAllIgnore(chunk)
+                }
+                if (existingCount > 0) {
+                    entities.filter { it.hasChords && it.chordProText.isNotBlank() }.forEach { song ->
+                        dao.refreshSeededChordsIfDefault(song.id, song.chordProText, song.source)
+                    }
                 }
             }
             prefs.edit().putInt("seeded_version", TARGET_SEED_VERSION).apply()

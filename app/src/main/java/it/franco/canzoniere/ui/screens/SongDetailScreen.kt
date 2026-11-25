@@ -69,6 +69,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -270,6 +271,10 @@ fun SongDetailScreen(
         topBar = {
             Column {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colors.bgGlass,
+                        titleContentColor = colors.textPrimary
+                    ),
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
@@ -309,29 +314,29 @@ fun SongDetailScreen(
                         }
                     }
                 )
-                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+                HorizontalDivider(thickness = 1.dp, color = colors.borderGlass)
             }
         },
         bottomBar = {
             Surface(
                 tonalElevation = 0.dp,
-                color = colors.bgSurface
+                color = colors.bgGlass
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+                    HorizontalDivider(thickness = 1.dp, color = colors.borderGlass)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Transpose + Font + Auto-Scroll row
-                        Row(
+                        // Transpose + Font + Auto-Scroll in FlowRow so controls never overlap on narrow screens
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             // Transpose -1 / +1
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -543,9 +548,9 @@ fun SongDetailScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    border = BorderStroke(1.dp, colors.borderGlass),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -668,9 +673,9 @@ private fun RhythmBoxCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        border = BorderStroke(1.dp, colors.borderGlass),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -789,6 +794,7 @@ private fun RhythmBoxCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PracticeAudioPlayerCard(
     hasAudio: Boolean,
@@ -807,17 +813,22 @@ private fun PracticeAudioPlayerCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        border = BorderStroke(1.dp, colors.borderGlass),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("Canzone Sotto (Allenamento)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    "Canzone Sotto (Allenamento)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = onPickAudio) {
                         Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -911,7 +922,7 @@ private fun ChordProAlignedLine(
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start,
-        verticalArrangement = Arrangement.Bottom
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         clusters.forEach { cluster ->
             Row(verticalAlignment = Alignment.Bottom) {

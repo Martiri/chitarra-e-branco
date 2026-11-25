@@ -55,17 +55,17 @@ fun SongListSkeleton(modifier: Modifier = Modifier) {
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 92.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         userScrollEnabled = false
     ) {
         items(count = 8, key = { it }, contentType = { "skeleton_card" }) { idx ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = colors.bgSurface),
-                border = BorderStroke(1.dp, colors.borderSubtle),
+                border = BorderStroke(1.dp, colors.borderGlass),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Column(
                     modifier = Modifier

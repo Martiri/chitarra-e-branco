@@ -89,6 +89,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -918,6 +921,10 @@ private fun ChordProAlignedLine(
 
     // Group segments into atomic word clusters so mid-word chords don't break a word across lines
     val clusters = remember(segments) { groupSegmentsIntoWordClusters(segments) }
+    val textMeasurer = rememberTextMeasurer()
+    val lyricStyle = remember(fontSizeSp) {
+        TextStyle(fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.25f).sp)
+    }
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -925,41 +932,78 @@ private fun ChordProAlignedLine(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         clusters.forEach { cluster ->
-            Row(verticalAlignment = Alignment.Bottom) {
-                cluster.forEach { seg ->
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
+            val fullWord = remember(cluster) {
+                cluster.joinToString("") { it.lyric }.ifEmpty { " " }
+            }
+            val chordOffsets = remember(cluster) {
+                buildList {
+                    var cursor = 0
+                    for (seg in cluster) {
                         if (!seg.chord.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = chordBg,
-                                modifier = Modifier
-                                    .padding(end = 3.dp, bottom = 1.dp)
-                                    .clickable { onChordClick(seg.chord) }
-                            ) {
-                                Text(
-                                    text = seg.chord,
-                                    color = chordColor,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = (fontSizeSp * 0.85f).sp,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        } else {
-                            // Keep baseline alignment level with lines that have chords
+                            add(cursor to seg.chord)
+                        }
+                        cursor += seg.lyric.length
+                    }
+                }
+            }
+            val measuredWord = remember(fullWord, lyricStyle) {
+                textMeasurer.measure(fullWord, lyricStyle)
+            }
+
+            Layout(
+                content = {
+                    chordOffsets.forEach { (_, chord) ->
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = chordBg,
+                            modifier = Modifier
+                                .padding(bottom = 2.dp)
+                                .clickable { onChordClick(chord) }
+                        ) {
                             Text(
-                                text = "",
-                                fontSize = (fontSizeSp * 0.85f).sp
+                                text = chord,
+                                color = chordColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (fontSizeSp * 0.85f).sp,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
-                        Text(
-                            text = seg.lyric.ifEmpty { " " },
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 1.25f).sp
-                        )
                     }
+                    Text(
+                        text = fullWord,
+                        style = lyricStyle
+                    )
+                }
+            ) { measurables, constraints ->
+                val badgeCount = chordOffsets.size
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val badgePlaceables = measurables.take(badgeCount).map { it.measure(loose) }
+                val textPlaceable = measurables.last().measure(loose)
+
+                val badgeRowHeight = badgePlaceables.maxOfOrNull { it.height } ?: 0
+                val xPositions = IntArray(badgeCount)
+                var prevRight = 0
+                badgePlaceables.forEachIndexed { i, p ->
+                    val charIdx = chordOffsets[i].first.coerceIn(0, fullWord.length)
+                    val rawX = if (fullWord.isNotEmpty() && charIdx < fullWord.length) {
+                        measuredWord.getHorizontalPosition(charIdx, usePrimaryDirection = true).toInt()
+                    } else {
+                        textPlaceable.width
+                    }
+                    val x = maxOf(rawX, prevRight)
+                    xPositions[i] = x
+                    prevRight = x + p.width + 4
+                }
+
+                val maxBadgeRight = if (badgePlaceables.isEmpty()) 0 else prevRight - 4
+                val totalWidth = maxOf(textPlaceable.width, maxBadgeRight)
+                val totalHeight = badgeRowHeight + textPlaceable.height
+
+                layout(totalWidth, totalHeight) {
+                    badgePlaceables.forEachIndexed { i, p ->
+                        p.placeRelative(xPositions[i], badgeRowHeight - p.height)
+                    }
+                    textPlaceable.placeRelative(0, badgeRowHeight)
                 }
             }
         }

@@ -254,7 +254,7 @@ class CanzoniereViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     suspend fun tryAutoFetchChords(song: SongEntity): ChordFetchResult {
-        return ChordFetcherService.tryDirectAutoFetch(song.title, song.author)
+        return ChordFetcherService.tryDirectAutoFetch(song.title, song.author, song.bpm, song.timeSignature)
     }
 
     fun updateTranspose(songId: String, semitones: Int) {

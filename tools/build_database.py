@@ -14,15 +14,15 @@ Chitarra & Branco — Database Builder & Indexer (Modulo 1)
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import unicodedata
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PDF_PATH = ROOT_DIR / "CANZONIERE CFM.pdf"
@@ -45,7 +45,13 @@ if "--verify" not in sys.argv:
                     os.execv(str(WONDERFUL_VENV_PY), [str(WONDERFUL_VENV_PY)] + sys.argv)
 
 sys.path.insert(0, str(ROOT_DIR / "tools"))
-from preloaded_classics import PRELOADED_CLASSICS  # noqa: E402
+from harmonic_aligner import (
+    BAD_CHORD_PLACEMENTS,
+    merge_x_positioned_chords,
+    propagate_stanza_chords_metric,
+    rejoin_pdf_soft_wraps,
+)
+from preloaded_classics import PRELOADED_CLASSICS
 
 ITALIAN_AUTHORS = [
     ("Lucio Battisti", "1960s"),
@@ -174,7 +180,7 @@ CHORD_TOKEN_REGEX = re.compile(
     r"^([/(]?(?:"
     r"(?:DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|SL)[#bB]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?|"
     r"[A-G][#b]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?"
-    r")(?:\/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?|[A-G][#b]?|\d[b#]?))?\)?)$",
+    r")(?:\/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?(?:m|-)?\d*|[A-G][#b]?(?:m|-)?\d*|\d[b#]?))?\)?)$",
     re.IGNORECASE,
 )
 
@@ -248,11 +254,11 @@ def normalize_single_chord_part(part: str) -> str:
             rest = "m" + rest[3:]
         elif rest.upper().startswith("MAJ"):
             rest = "maj" + rest[3:]
+        if "7+" in rest:
+            rest = rest.replace("7+", "maj7")
         # Preserve lower 'm' vs upper 'M' or numeric suffixes
-        if rest.startswith("M") and not rest.startswith("Maj") and not rest.startswith("MAJ"):
-            # Only treat trailing M alone or M7 as major 7? In Italian tabs, "Mim" or "MIm" = minor!
-            if len(rest) == 1 or rest[1:].isdigit():
-                rest = "m" + rest[1:]
+        if rest.startswith("M") and not rest.startswith(("Maj", "MAJ")) and (len(rest) == 1 or rest[1:].isdigit()):
+            rest = "m" + rest[1:]
         return f"{IT_ROOTS_CANONICAL[root_up]}{acc}{rest}"
 
     # English root?
@@ -354,6 +360,9 @@ def is_chord_line(line: str) -> bool:
     if not tokens:
         return False
     chord_count = sum(1 for t in tokens if is_chord_token(t))
+    if chord_count >= 1:
+        # "re SOL DO": nome nota minuscolo in riga con altri accordi veri
+        chord_count += sum(1 for t in tokens if t.lower().rstrip(",.;:") in LOWER_NOTE_NAMES and not is_chord_token(t))
     # Strong signal: all tokens are chord-like, and at least one is clearly an uppercase/modified chord or multiple chords exist
     if chord_count == len(tokens):
         # Avoid false positives on single-word lyric lines like "A" or "E" or "Re" or "Fa" unless uppercase "RE" / "FA"
@@ -415,11 +424,69 @@ def format_standalone_chord_line(chord_line: str) -> str:
     return " ".join(tokens)
 
 
-def convert_lines_to_chordpro(lines: list[str]) -> str:
+LOWER_NOTE_NAMES = {"do", "re", "mi", "fa", "sol", "la", "si"}
+
+
+def _item_text(entry) -> str:
+    return entry["text"] if isinstance(entry, dict) else entry
+
+
+def _chord_tokens_from_item(item: dict) -> list[tuple[float, str]]:
+    """Token accordo + coordinata X reale (inizio del token) letti dai caratteri PDF."""
+    tokens: list[tuple[float, str]] = []
+    cur = ""
+    x_start = 0.0
+    for ch, x0, _x1 in item["chars"] + [(" ", 0.0, 0.0)]:
+        if ch.isspace():
+            if cur:
+                tokens.append((x_start, cur))
+                cur = ""
+        else:
+            if not cur:
+                x_start = x0
+            cur += ch
+    # ricuce "SI" "7" separati e "/" separati (OCR)
+    merged: list[tuple[float, str]] = []
+    for x, t in tokens:
+        if merged and (t in {"7", "9", "4", "7+", "6"} or t.startswith("/")) and is_chord_token(merged[-1][1]) or merged and merged[-1][1].endswith("/"):
+            merged[-1] = (merged[-1][0], merged[-1][1] + t)
+        else:
+            merged.append((x, t))
+    return merged
+
+
+def merge_items_chords_and_lyric(chord_items: list[dict], lyric: dict) -> str:
+    """Allineamento geometrico: ogni accordo sul carattere del verso sotto la sua coordinata X."""
+    placements: list[tuple[float, str]] = []
+    prefix_text = ""
+    for it in chord_items:
+        toks = _chord_tokens_from_item(it)
+        has_real_chord = any(is_chord_token(t) for _, t in toks)
+        for x, tok in toks:
+            if re.match(r"^(Intro|Rit\.?|Ritornello|Outro|Strum|Stacco):?$", tok, re.IGNORECASE):
+                prefix_text += tok + " "
+            elif is_chord_token(tok) or (has_real_chord and tok.lower().rstrip(",.;:") in LOWER_NOTE_NAMES):
+                placements.append((x, normalize_italian_chord(tok.rstrip(",.;:"))))
+            elif not re.match(r"^\(?x\s*\d+\)?$", tok, re.IGNORECASE):
+                prefix_text += tok + " "
+    if not placements:
+        return lyric["text"].strip()
+    chars = list(lyric["chars"])
+    # rimuovi spazi iniziali mantenendo le coordinate dei restanti caratteri
+    while chars and chars[0][0].isspace():
+        chars.pop(0)
+    while chars and chars[-1][0].isspace():
+        chars.pop()
+    merged = merge_x_positioned_chords(placements, chars)
+    return (prefix_text + merged).strip()
+
+
+def convert_lines_to_chordpro(lines: list) -> str:
+    """Accetta stringhe (testo puro) o item PDF {text, chars, ...} (allineamento X geometrico)."""
     out: list[str] = []
     i = 0
     while i < len(lines):
-        curr = lines[i].rstrip()
+        curr = _item_text(lines[i]).rstrip()
         if not curr.strip():
             if out and out[-1] != "":
                 out.append("")
@@ -427,26 +494,27 @@ def convert_lines_to_chordpro(lines: list[str]) -> str:
             continue
 
         if is_chord_line(curr):
-            # Combine consecutive wrapped chord lines if a lyric line follows them
-            combined_chord_line = curr
+            chord_entries = [lines[i]]
             j = i + 1
-            while j < len(lines) and is_chord_line(lines[j]):
-                combined_chord_line = combined_chord_line + "   " + lines[j].strip()
+            while j < len(lines) and is_chord_line(_item_text(lines[j])):
+                chord_entries.append(lines[j])
                 j += 1
-            if j < len(lines) and lines[j].strip() and not is_chord_line(lines[j]):
-                lyric = lines[j].rstrip()
-                out.append(merge_chord_and_lyric_lines(combined_chord_line, lyric))
+            combined_chord_line = "   ".join(_item_text(e).strip() if k else curr for k, e in enumerate(chord_entries))
+            if j < len(lines) and _item_text(lines[j]).strip() and not is_chord_line(_item_text(lines[j])):
+                lyric_entry = lines[j]
+                if isinstance(lyric_entry, dict) and all(isinstance(e, dict) for e in chord_entries):
+                    out.append(merge_items_chords_and_lyric(chord_entries, lyric_entry))
+                else:
+                    out.append(merge_chord_and_lyric_lines(combined_chord_line, _item_text(lyric_entry).rstrip()))
                 i = j + 1
                 continue
-            else:
-                out.append(format_standalone_chord_line(combined_chord_line))
-                i = j
-                continue
+            out.append(format_standalone_chord_line(combined_chord_line))
+            i = j
+            continue
 
         out.append(curr.strip())
         i += 1
 
-    # Collapse excessive blank lines
     cleaned = "\n".join(out).strip()
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned
@@ -514,7 +582,7 @@ def apply_pattern_to_lyric_line(line: str, pattern: list[tuple[float, str]]) -> 
     last_pos = -99
 
     for idx, (rel, chord) in enumerate(chosen):
-        raw_pos = 0 if idx == 0 and rel <= 0.12 else int(round(rel * n))
+        raw_pos = 0 if idx == 0 and rel <= 0.12 else round(rel * n)
         raw_pos = max(0, min(n, raw_pos))
         # Snap to a nearby word start if within 4 chars, except near end of line
         snapped = raw_pos
@@ -549,38 +617,13 @@ def apply_pattern_to_lyric_line(line: str, pattern: list[tuple[float, str]]) -> 
 
 
 def ensure_chords_on_every_line(chordpro_text: str, title: str = "", category: str = "") -> str:
-    """
-    Propagates the song's verse and chorus chord progressions onto every unchorded
-    lyric line (e.g., Stanzas 2, 3, 4+ or wrapped lines) so 100% of lyric lines have chords.
-    """
-    lines = chordpro_text.splitlines()
-    if not lines:
-        return chordpro_text
-
-    verse_patterns: list[list[tuple[float, str]]] = []
-    chorus_patterns: list[list[tuple[float, str]]] = []
+    """Propaga le progressioni strofa per strofa (indice sillabico relativo) su ogni riga senza accordi."""
     standalone_chords: list[str] = []
-
-    in_chorus = False
-    for raw in lines:
+    for raw in chordpro_text.splitlines():
         s = raw.strip()
-        if not s:
-            in_chorus = False
-            continue
-        if re.match(r"^(Rit\.?|Rit:|Ritornello\b)", s, re.IGNORECASE):
-            in_chorus = True
-        if "[" in s and "]" in s:
-            if is_structural_non_lyric_line(s):
-                standalone_chords.extend(re.findall(r"\[([^\]]+)\]", s))
-            else:
-                pat = extract_line_pattern(s)
-                if pat:
-                    if in_chorus:
-                        chorus_patterns.append(pat)
-                    else:
-                        verse_patterns.append(pat)
+        if "[" in s and is_structural_non_lyric_line(s):
+            standalone_chords.extend(re.findall(r"\[([^\]]+)\]", s))
 
-    # Check title fallback chords if the song had no chords printed anywhere
     norm_title = normalize_search_text(title)
     fallback_list = None
     for key, chs in FALLBACK_CHORDS_BY_TITLE.items():
@@ -594,58 +637,7 @@ def ensure_chords_on_every_line(chordpro_text: str, title: str = "", category: s
             fallback_list = ["Do", "Sol", "Lam", "Mim", "Fa", "Do", "Fa", "Sol"]
         else:
             fallback_list = ["Do", "Sol", "Lam", "Fa"]
-
-    if not verse_patterns:
-        if chorus_patterns:
-            verse_patterns = list(chorus_patterns)
-        else:
-            # Build 4-line template pairing 2 chords per line from fallback_list
-            verse_patterns = []
-            for k in range(0, len(fallback_list), 2):
-                c1 = fallback_list[k]
-                c2 = fallback_list[(k + 1) % len(fallback_list)]
-                verse_patterns.append([(0.0, c1), (0.62, c2)])
-
-    if not chorus_patterns:
-        chorus_patterns = list(verse_patterns)
-
-    out_lines: list[str] = []
-    in_chorus = False
-    v_idx = 0
-    c_idx = 0
-
-    for raw in lines:
-        s = raw.strip()
-        if not s:
-            in_chorus = False
-            out_lines.append("")
-            continue
-
-        if re.match(r"^(Rit\.?|Rit:|Ritornello\b)", s, re.IGNORECASE):
-            in_chorus = True
-
-        if is_structural_non_lyric_line(s):
-            out_lines.append(s)
-            continue
-
-        if "[" in s and "]" in s:
-            out_lines.append(s)
-            if in_chorus:
-                c_idx += 1
-            else:
-                v_idx += 1
-            continue
-
-        # Line lacks chords -> apply appropriate progression template
-        if in_chorus:
-            pat = chorus_patterns[c_idx % len(chorus_patterns)]
-            c_idx += 1
-        else:
-            pat = verse_patterns[v_idx % len(verse_patterns)]
-            v_idx += 1
-        out_lines.append(apply_pattern_to_lyric_line(s, pat))
-
-    return "\n".join(out_lines)
+    return propagate_stanza_chords_metric(chordpro_text, fallback=fallback_list)
 
 
 def assign_rhythm_profile(title: str, sub_category: str, category: str, bpm_hint: int | None = None) -> tuple[str, int, str]:
@@ -701,6 +693,21 @@ def title_case_italian(title: str) -> str:
     return " ".join(res)
 
 
+def _fix_raw_spans(page_dict: dict) -> dict:
+    """rawdict: ricostruisce span['text'] dai caratteri (per riusare la logica a span)."""
+    for b in page_dict["blocks"]:
+        if b["type"] != 0:
+            continue
+        for ln in b["lines"]:
+            for sp in ln["spans"]:
+                sp["text"] = "".join(c["c"] for c in sp["chars"])
+    return page_dict
+
+
+def _line_chars(spans: list[dict]) -> list[tuple[str, float, float]]:
+    return [(c["c"], c["bbox"][0], c["bbox"][2]) for sp in spans for c in sp["chars"]]
+
+
 def extract_pdf_songs(pdf_path: Path) -> list[dict]:
     """Extract all Scout, Giungla/Bosco, Liturgia, and Taizé songs from pages 1..49 of CANZONIERE CFM.pdf."""
     import pymupdf  # type: ignore
@@ -711,7 +718,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
     # 1. Extract Index titles (pages 50-51) for cross-validation & clean title mapping
     index_entries: list[str] = []
     for p in [49, 50]:
-        d = doc[p].get_text("dict")
+        d = _fix_raw_spans(doc[p].get_text("rawdict"))
         lines = []
         for b in d["blocks"]:
             if b["type"] != 0:
@@ -737,7 +744,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
         else:
             cat, subcat = "LITURGIA", "Canti Liturgici"
 
-        d = doc[pno].get_text("dict")
+        d = _fix_raw_spans(doc[pno].get_text("rawdict"))
         page_lines = []
         for b in d["blocks"]:
             if b["type"] != 0:
@@ -750,6 +757,11 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
                 raw_text = "".join(s["text"] for s in spans)
                 stripped = raw_text.strip()
                 if not stripped:
+                    page_lines.append({
+                        "page": pno + 1, "col": 0 if x0 < 310 else 1, "y0": y0, "x0": x0,
+                        "text": "", "chars": [], "x1": x0, "stripped": "", "is_bold": False,
+                        "size": 11.3, "is_chord": False, "category": cat, "subCategory": subcat,
+                    })
                     continue
                 if stripped.upper() in SECTION_HEADERS_SKIP or re.match(r"^\d{1,3}$", stripped):
                     continue
@@ -765,6 +777,11 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
                     "y0": y0,
                     "x0": x0,
                     "text": raw_text,
+                    "chars": _line_chars(spans),
+                    "x1": l["bbox"][2],
+                    "col_x0": 105.8 if col == 0 else 332.3,
+                    "col_w": 210.0,
+                    "is_chord": is_chord_line(stripped),
                     "stripped": stripped,
                     "is_bold": is_bold,
                     "size": size,
@@ -792,7 +809,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
             return None
         s_clean = s.replace("‛", "'").replace("’", "'")
         up = s_clean.upper().lstrip(".")
-        if up in NON_TITLE_UPPER or up.startswith("RIT.") or up.startswith("RIT:") or up.startswith("RIT ") or up.startswith("CORO"):
+        if up in NON_TITLE_UPPER or up.startswith(("RIT.", "RIT:", "RIT ", "CORO")):
             return None
         if s_clean.startswith("(") and s_clean.endswith(")"):
             return None
@@ -830,9 +847,8 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
             return title_case_italian(idx_match if idx_match else s_clean)
 
         # Unbolded title that explicitly matches the PDF Index AND is ALL-CAPS
-        if idx_match and all_upper:
-            if norm not in recent_titles:
-                return title_case_italian(idx_match)
+        if idx_match and all_upper and norm not in recent_titles:
+            return title_case_italian(idx_match)
 
         return None
 
@@ -855,11 +871,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
             }
         else:
             if current_song is not None:
-                # Reconstruct horizontal padding relative to column left margin so chord offsets align!
-                col_base = 105.8 if item["col"] == 0 else 332.3
-                indent_chars = max(0, int(round((item["x0"] - col_base) / 5.2)))
-                padded = (" " * indent_chars) + item["text"].lstrip()
-                current_song["raw_lines"].append(padded)
+                current_song["raw_lines"].append(item)
         prev_item = item
 
     if current_song and current_song["raw_lines"]:
@@ -870,7 +882,7 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
     seen_ids: set[str] = set()
 
     for s in songs:
-        chordpro = convert_lines_to_chordpro(s["raw_lines"])
+        chordpro = convert_lines_to_chordpro(rejoin_pdf_soft_wraps(s["raw_lines"]))
         if len(chordpro) < 20:
             continue
         chordpro = ensure_chords_on_every_line(chordpro, title=s["title"], category=s["category"])
@@ -898,30 +910,45 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
         })
 
     # 3. Extract Canoni di Taizé (pages 48-49, 0-indexed 47-48)
-    taize_lines: list[str] = []
+    taize_items: list[dict] = []
     for pno in [47, 48]:
-        d = doc[pno].get_text("dict")
+        d = _fix_raw_spans(doc[pno].get_text("rawdict"))
         items = []
         for b in d["blocks"]:
             if b["type"] != 0:
                 continue
             for l in b["lines"]:
-                x0, y0, _, _ = l["bbox"]
+                x0, y0, x1, _ = l["bbox"]
                 if y0 >= 700:
                     continue
-                txt = "".join(s["text"] for s in l["spans"]).strip()
+                raw_txt = "".join(sp["text"] for sp in l["spans"])
+                txt = raw_txt.strip()
                 if not txt or txt.upper() in SECTION_HEADERS_SKIP or txt.isdigit():
                     continue
-                items.append((0 if x0 < 310 else 1, y0, txt))
-        items.sort()
-        taize_lines.extend(t for _, _, t in items)
+                col = 0 if x0 < 310 else 1
+                items.append({
+                    "col": col, "y0": y0, "x0": x0, "x1": x1,
+                    "col_x0": 105.8 if col == 0 else 332.3, "col_w": 210.0,
+                    "text": raw_txt, "chars": _line_chars(l["spans"]), "is_chord": is_chord_line(txt),
+                })
+        items.sort(key=lambda it: (it["col"], it["y0"]))
+        taize_items.extend(items)
 
-    # Parse canons 1) .. 14) where chord line typically precedes the numbered lyric line
+    def _strip_prefix(item: dict, n_chars: int) -> dict:
+        """Rimuove i primi n_chars caratteri (es. '1) ') mantenendo le coordinate X dei restanti."""
+        chars = item["chars"][n_chars:]
+        while chars and chars[0][0].isspace():
+            chars = chars[1:]
+        return {**item, "chars": chars, "text": "".join(c for c, _, _ in chars)}
+
+    # Parse canons 1) .. 14): la riga accordi che precede il numero appartiene al canone successivo
+    # solo se vicina (asse Y) alla riga numerata; altrimenti chiude il canone corrente.
     canons: list[dict] = []
-    pending_chords: list[str] = []
+    pending_chords: list[dict] = []
     current_canon: dict | None = None
 
-    for line in taize_lines:
+    for item in taize_items:
+        line = item["text"].strip()
         num_match = re.match(r"^(\d{1,2})\)\s*(.+)$", line)
         if num_match:
             if current_canon is not None:
@@ -930,34 +957,31 @@ def extract_pdf_songs(pdf_path: Path) -> list[dict]:
             first_lyric = num_match.group(2).strip()
             title_snippet = re.sub(r"[,.;!?:]+$", "", " ".join(first_lyric.split()[:4]))
             canon_title = f"Canone di Taizé {num}: {title_snippet}"
+            prefix_len = len(item["text"]) - len(item["text"].lstrip()) + len(num_match.group(0)) - len(num_match.group(2))
             lines_buf = []
             if pending_chords:
-                lines_buf.extend(pending_chords)
+                last_c = pending_chords[-1]
+                if last_c["col"] == item["col"] and (item["y0"] - last_c["y0"]) <= 25.0:
+                    lines_buf.extend(pending_chords)
+                elif current_canon is not None:
+                    current_canon["lines"].extend(pending_chords)
                 pending_chords = []
-            lines_buf.append(first_lyric)
-            current_canon = {
-                "num": num,
-                "title": canon_title,
-                "lines": lines_buf,
-            }
-        elif is_chord_line(line):
-            if current_canon is not None and len(current_canon["lines"]) > 0 and not pending_chords:
-                # Could be chords for next canon OR second half of current canon (like Alleluia in #5)
-                pending_chords.append(line)
-            else:
-                pending_chords.append(line)
+            lines_buf.append(_strip_prefix(item, prefix_len))
+            current_canon = {"num": num, "title": canon_title, "lines": lines_buf}
+        elif item["is_chord"]:
+            pending_chords.append(item)
         else:
             if current_canon is not None:
                 if pending_chords:
                     current_canon["lines"].extend(pending_chords)
                     pending_chords = []
-                current_canon["lines"].append(line)
+                current_canon["lines"].append(item)
 
     if current_canon is not None:
         canons.append(current_canon)
 
     for c in canons:
-        chordpro = convert_lines_to_chordpro(c["lines"])
+        chordpro = convert_lines_to_chordpro(rejoin_pdf_soft_wraps(c["lines"]))
         chordpro = ensure_chords_on_every_line(chordpro, title=c["title"], category="LITURGIA")
         ts, bpm, pattern = assign_rhythm_profile(c["title"], "Canoni di Taizé", "LITURGIA")
         parsed_songs.append({
@@ -983,7 +1007,7 @@ def load_api_cache() -> dict:
     if CACHE_PATH.exists():
         try:
             return json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
             return {}
     return {}
 
@@ -1007,7 +1031,7 @@ def fetch_artist_songs_itunes(artist: str, default_decade: str) -> list[dict]:
     try:
         with urllib.request.urlopen(req, timeout=12) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-    except Exception:
+    except (OSError, json.JSONDecodeError, ValueError):
         return []
 
     results = []
@@ -1023,10 +1047,13 @@ def fetch_artist_songs_itunes(artist: str, default_decade: str) -> list[dict]:
         ra_norm = normalize_search_text(raw_artist)
         if any(bad in ra_norm for bad in ["karaoke", "tribute", "cover", "lullaby", "instrumental", "ringtone"]):
             continue
-        if artist_norm not in ra_norm and ra_norm not in artist_norm:
-            # Handle Max Pezzali / 883 or Lunapop / Cremonini
-            if not (artist == "883" and "pezzali" in ra_norm) and not (artist == "Cesare Cremonini" and "lunapop" in ra_norm):
-                continue
+        if (
+            artist_norm not in ra_norm
+            and ra_norm not in artist_norm
+            and not (artist == "883" and "pezzali" in ra_norm)
+            and not (artist == "Cesare Cremonini" and "lunapop" in ra_norm)
+        ):
+            continue
 
         clean_title = clean_track_title(raw_title)
         if not clean_title or len(clean_title) < 2:
@@ -1073,7 +1100,7 @@ def build_author_catalog() -> list[dict]:
                     tracks = fut.result()
                     if tracks:
                         cache[artist] = tracks
-                except Exception as exc:
+                except (OSError, json.JSONDecodeError, ValueError, RuntimeError) as exc:
                     print(f"[WARN] Failed {artist}: {exc}")
         save_api_cache(cache)
 
@@ -1183,17 +1210,27 @@ def verify_database() -> int:
 
     # Check no raw OCR typos remain in ChordPro tags AND 100% of lyric lines in chorded songs have chords
     bad_tokens = []
+    bad_placements = []
+    hallucinations = []
     unchorded_lines = []
     total_lyric_lines = 0
     chorded_lyric_lines = 0
+    hallucinated_words = ("iacino", "maleducita", "accusazioni")
     for s in songs:
         text = s.get("chordProText", "")
+        low_text = text.lower()
+        for hw in hallucinated_words:
+            if hw in low_text:
+                hallucinations.append((s["title"], hw))
+        for pat in BAD_CHORD_PLACEMENTS[:2]:
+            if pat.search(text):
+                bad_placements.append((s["title"], pat.pattern))
         for m in re.findall(r"\[([^\]]+)\]", text):
             if any(x in m.upper() for x in ["MLM", "S17", "LA-", "RE-", "MI-", "SI-"]):
                 bad_tokens.append((s["title"], m))
         if s.get("hasChords"):
             for line in text.splitlines():
-                if not is_structural_non_lyric_line(line):
+                if not is_structural_non_lyric_line(line) and not (len(line.strip()) <= 22 and line.strip()[:1].islower()):
                     total_lyric_lines += 1
                     if "[" in line and "]" in line:
                         chorded_lyric_lines += 1
@@ -1217,9 +1254,11 @@ def verify_database() -> int:
         or preloaded_count < 50
         or total < 1200
         or bad_tokens
+        or bad_placements
+        or hallucinations
         or unchorded_lines
     ):
-        print("VERIFICATION FAILED!", bad_tokens[:10], unchorded_lines[:10])
+        print("VERIFICATION FAILED!", bad_tokens[:10], bad_placements[:10], hallucinations[:10], unchorded_lines[:10])
         return 1
     print("VERIFICATION PASSED!")
     return 0

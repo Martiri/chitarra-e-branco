@@ -24,7 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        private const val TARGET_SEED_VERSION = 3
+        private const val TARGET_SEED_VERSION = 4
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {

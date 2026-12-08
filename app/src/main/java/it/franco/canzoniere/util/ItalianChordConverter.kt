@@ -67,7 +67,7 @@ object ItalianChordConverter {
     private val IT_PART_REGEX = Regex("^(SOL|DO|RE|MI|FA|LA|SI)([#bB]?)(.*)$", RegexOption.IGNORE_CASE)
     private val EN_PART_REGEX = Regex("^([A-G][#b]?)(.*)$")
     private val CHORD_TOKEN_REGEX = Regex(
-        """^([/(]?(?:(?:DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|SL)[#bB]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?|[A-G][#b]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?)(?:/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?|[A-G][#b]?))?\)?)$""",
+        """^([/(]?(?:(?:DO|RE|MI|FA|SOL|S0L|LA|SI|ML|S1|SL)[#bB]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?|[A-G][#b]?(?:m|M|min|maj|dim|aug|sus|add|-)?\d*(?:sus\d|add\d|maj\d|dim\d?)?(?:\+|°)?)(?:/(?:(?:DO|RE|MI|FA|SOL|LA|SI)[#bB]?(?:m|-)?\d*|[A-G][#b]?(?:m|-)?\d*))?\)?)$""",
         RegexOption.IGNORE_CASE
     )
     private val CHORDPRO_TAG_REGEX = Regex("\\[([^\\]]+)]")
@@ -309,7 +309,8 @@ object ItalianChordConverter {
             if (Regex("^(Intro|Rit\\.?|Ritornello|Outro|Strum|Stacco):?$", RegexOption.IGNORE_CASE).matches(tok)) {
                 prefix.append(tok).append(' ')
             } else if (isChordToken(tok)) {
-                placements.add(m.range.first to convertChordToItalian(tok))
+                val snapped = HarmonicLyricsAligner.snapChordToSyllable(lyricLine, m.range.first)
+                placements.add(snapped to convertChordToItalian(tok))
             } else if (!Regex("^\\(?x\\s*\\d+\\)?$", RegexOption.IGNORE_CASE).matches(tok)) {
                 prefix.append(tok).append(' ')
             }
@@ -428,7 +429,14 @@ object ItalianChordConverter {
      * Propagates the song's verse/chorus chord progression onto every unchorded lyric line
      * so all stanzas display chords inline above the text.
      */
+    fun normalizeChord(token: String): String = convertChordToItalian(token)
+
     fun ensureChordsOnEveryLine(chordProText: String): String {
+        return HarmonicLyricsAligner.propagateChordsMetrically(chordProText)
+    }
+
+    @Suppress("unused")
+    private fun legacyEnsureChordsOnEveryLine(chordProText: String): String {
         val lines = chordProText.lines()
         if (lines.isEmpty()) return chordProText
 

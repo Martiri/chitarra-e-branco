@@ -81,16 +81,22 @@ object ChordFetcherService {
      * (e.g. accordiespartiti.it / skusku / direct search). Falls back gracefully to WebView
      * if anti-bot/JS rendering is required.
      */
-    suspend fun tryDirectAutoFetch(title: String, author: String): ChordFetchResult = withContext(Dispatchers.IO) {
+    suspend fun tryDirectAutoFetch(
+        title: String,
+        author: String,
+        bpm: Int = 100,
+        timeSignature: String = "4/4",
+    ): ChordFetchResult = withContext(Dispatchers.IO) {
         val slugTitle = slugItalianSite(title)
         val slugAuthor = slugItalianSite(author)
-        val candidates = listOf(
+
+        // Stadio 1: Accordi e Spartiti (wholeText su pre div.chiave)
+        val accordiCandidates = listOf(
             "https://www.accordiespartiti.it/accordi/italiani/$slugAuthor/$slugTitle/",
             "https://www.accordiespartiti.it/accordi/$slugAuthor/$slugTitle/",
             "https://www.accordiespartiti.it/?s=${URLEncoder.encode("$title $author", "UTF-8")}",
         )
-
-        for (url in candidates) {
+        for (url in accordiCandidates) {
             try {
                 val req = Request.Builder()
                     .url(url)
@@ -100,33 +106,115 @@ object ChordFetcherService {
                     if (!resp.isSuccessful) return@use
                     val html = resp.body?.string() ?: return@use
                     val doc = Jsoup.parse(html, url)
-
-                    // If it's a search page, grab the first result link
                     if (url.contains("?s=")) {
                         val firstHit = doc.select("article h2 a, .entry-title a").firstOrNull()?.attr("abs:href")
                         if (!firstHit.isNullOrBlank()) {
                             val subText = fetchPreBlockFromUrl(firstHit)
-                            if (subText != null) {
-                                return@withContext ChordFetchResult.Success(subText, firstHit)
-                            }
+                            if (subText != null) return@withContext ChordFetchResult.Success(subText, firstHit)
                         }
                         return@use
                     }
-
-                    val preText = extractBestChordBlock(doc.select("pre, .tab-content, .accordi, .entry-content pre").text())
-                        ?: extractBestChordBlock(doc.select("pre").firstOrNull()?.wholeText())
-                    if (preText != null) {
-                        return@withContext ChordFetchResult.Success(preText, url)
-                    }
+                    val preText = extractFromDocument(doc)
+                    if (preText != null) return@withContext ChordFetchResult.Success(preText, url)
                 }
             } catch (_: Exception) {
-                // Move to next candidate or WebView fallback
+                // Next candidate
             }
         }
+
+        // Stadio 2: CifraClub
+        val cifraUrl = "https://www.cifraclub.com/$slugAuthor/$slugTitle/"
+        try {
+            val req = Request.Builder()
+                .url(cifraUrl)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 15; POCO F7) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val html = resp.body?.string()
+                    if (html != null) {
+                        val doc = Jsoup.parse(html, cifraUrl)
+                        val cifraText = extractFromDocument(doc)
+                        if (cifraText != null) return@withContext ChordFetchResult.Success(cifraText, cifraUrl)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to LRCLIB
+        }
+
+        // Stadio 3: Fallback Anti-Copyright LRCLIB + Progressione Armonica
+        val lrcLyrics = fetchLrclibLyrics(title, author)
+        if (!lrcLyrics.isNullOrBlank()) {
+            val aligned = HarmonicLyricsAligner.associateProgressionWithLyrics(
+                lyricsOrLrc = lrcLyrics,
+                verseChords = listOf("Do", "Sol", "Lam", "Fa"),
+                chorusChords = listOf("Fa", "Sol", "Do", "Lam"),
+                bpm = bpm,
+                timeSignature = timeSignature,
+            )
+            if (aligned.isNotBlank()) {
+                return@withContext ChordFetchResult.Success(aligned, "https://lrclib.net")
+            }
+        }
+
+        // Stadio 4: WebView fallback
         ChordFetchResult.NeedsWebView(
             searchUrl = buildGoogleSearchUrl(title, author),
             reason = "Seleziona la versione migliore nel browser integrato e tocca 'Cattura Accordi'."
         )
+    }
+
+    fun extractFromDocument(doc: org.jsoup.nodes.Document): String? {
+        // CifraClub: article[data-chord-container=true] pre[data-chord-content=true]
+        val cifraPre = doc.select("article[data-chord-container=true] pre[data-chord-content=true], pre[data-chord-content=true]").firstOrNull()
+        if (cifraPre != null) {
+            val divs = cifraPre.select("div")
+            val raw = if (divs.isNotEmpty()) divs.joinToString("\n") { it.wholeText() } else cifraPre.wholeText()
+            extractBestChordBlock(raw)?.let { return it }
+        }
+        // Accordi e Spartiti: pre div.chiave o pre con wholeText()
+        val chiave = doc.select("pre div.chiave").firstOrNull()
+        if (chiave != null) {
+            extractBestChordBlock(chiave.wholeText())?.let { return it }
+        }
+        for (pre in doc.select("pre, .tab-content, .accordi, .entry-content pre")) {
+            extractBestChordBlock(pre.wholeText())?.let { return it }
+        }
+        return null
+    }
+
+    private fun fetchLrclibLyrics(title: String, author: String): String? {
+        val qTitle = URLEncoder.encode(title.replace(Regex("\\s*\\([^)]*\\)\\s*"), " ").trim(), "UTF-8")
+        val qAuthor = URLEncoder.encode(author.split(",", "&").first().trim(), "UTF-8")
+        val urls = listOf(
+            "https://lrclib.net/api/get?artist_name=$qAuthor&track_name=$qTitle",
+            "https://lrclib.net/api/search?q=$qAuthor+$qTitle",
+        )
+        for (u in urls) {
+            try {
+                val req = Request.Builder().url(u).header("User-Agent", "ChitarraEBranco/1.4.0").build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val body = resp.body?.string() ?: return@use
+                    if (body.trimStart().startsWith("[")) {
+                        val arr = com.google.gson.JsonParser.parseString(body).asJsonArray
+                        val first = arr.firstOrNull()?.asJsonObject ?: return@use
+                        val synced = first.get("syncedLyrics")?.takeIf { !it.isJsonNull }?.asString
+                        val plain = first.get("plainLyrics")?.takeIf { !it.isJsonNull }?.asString
+                        return synced ?: plain
+                    } else {
+                        val obj = com.google.gson.JsonParser.parseString(body).asJsonObject
+                        val synced = obj.get("syncedLyrics")?.takeIf { !it.isJsonNull }?.asString
+                        val plain = obj.get("plainLyrics")?.takeIf { !it.isJsonNull }?.asString
+                        return synced ?: plain
+                    }
+                }
+            } catch (_: Exception) {
+                // next
+            }
+        }
+        return null
     }
 
     private fun fetchPreBlockFromUrl(url: String): String? {

@@ -1,7 +1,10 @@
 package it.franco.canzoniere
 
 import it.franco.canzoniere.util.ChordDiagramProvider
+import it.franco.canzoniere.util.ChordFetcherService
+import it.franco.canzoniere.util.HarmonicLyricsAligner
 import it.franco.canzoniere.util.ItalianChordConverter
+import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -89,5 +92,66 @@ class ItalianChordConverterTest {
         }
         assertTrue(lyricLines[2].contains("[Do]"))
         assertTrue(lyricLines[3].contains("[Lam]"))
+    }
+
+    @Test
+    fun snapChordToSyllableRespectsRepeatMarkersAndApostrophes() {
+        val repeatLine = "(2v.) mar e cielo"
+        val snappedRepeat = HarmonicLyricsAligner.snapChordToSyllable(repeatLine, 2)
+        assertTrue("Chord must not land inside (2v.): $snappedRepeat", snappedRepeat >= 6)
+
+        val apostropheLine = "c'è una luce"
+        val snappedApos = HarmonicLyricsAligner.snapChordToSyllable(apostropheLine, 2)
+        assertEquals(0, snappedApos)
+    }
+
+    @Test
+    fun associateProgressionWithLrcAndPlainLyrics() {
+        val lrc = """
+            [00:10.00] Seguir con gli occhi un airone sopra il fiume
+            [00:16.00] e poi ritrovarsi a volare
+        """.trimIndent()
+        val result = HarmonicLyricsAligner.associateProgressionWithLyrics(
+            lyricsOrLrc = lrc,
+            verseChords = listOf("Do", "Sol", "Lam", "Fa"),
+            bpm = 100,
+            timeSignature = "4/4"
+        )
+        assertTrue(result.contains("[Do]"))
+        assertTrue(result.replace(Regex("\\[[^\\]]+]"), "").contains("Seguir con gli occhi"))
+        assertTrue(!result.contains("[00:10.00]"))
+    }
+
+    @Test
+    fun extractFromDocumentSupportsAccordiESpartitiAndCifraClub() {
+        val accordiHtml = """
+            <html><body><pre><div class="chiave">
+            Do          Sol
+            Nel blu dipinto di blu
+            Lam         Fa
+            felice di stare lassù
+            Do          Sol
+            e volavo volavo felice più in alto del sole
+            </div></pre></body></html>
+        """.trimIndent()
+        val doc1 = Jsoup.parse(accordiHtml, "https://www.accordiespartiti.it/test")
+        val extracted1 = ChordFetcherService.extractFromDocument(doc1)
+        assertNotNull(extracted1)
+        assertTrue(extracted1!!.replace(Regex("\\[[^\\]]+]"), "").contains("Nel blu dipinto di blu"))
+
+        val cifraHtml = """
+            <html><body><article data-chord-container="true"><pre data-chord-content="true">
+            <div>C           G</div>
+            <div>Felicità è un bicchiere di vino</div>
+            <div>Am          F</div>
+            <div>con un panino, la felicità</div>
+            <div>C           G</div>
+            <div>Felicità è lasciarsi andare</div>
+            </pre></article></body></html>
+        """.trimIndent()
+        val doc2 = Jsoup.parse(cifraHtml, "https://www.cifraclub.com/test")
+        val extracted2 = ChordFetcherService.extractFromDocument(doc2)
+        assertNotNull(extracted2)
+        assertTrue(extracted2!!.replace(Regex("\\[[^\\]]+]"), "").contains("Felicità"))
     }
 }

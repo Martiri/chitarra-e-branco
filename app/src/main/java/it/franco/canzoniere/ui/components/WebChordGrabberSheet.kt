@@ -44,7 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import it.franco.canzoniere.util.ChordFetchResult
+import it.franco.canzoniere.util.HarmonicLyricsAligner
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -124,6 +131,18 @@ fun WebChordGrabberSheet(
                         onClick = {
                             val js = """
                                 (function() {
+                                  var cifra = document.querySelector('article[data-chord-container="true"] pre[data-chord-content="true"], pre[data-chord-content="true"]');
+                                  if (cifra) {
+                                    var divs = cifra.querySelectorAll('div');
+                                    if (divs.length > 0) {
+                                      return Array.from(divs).map(function(d){ return d.innerText || d.textContent || ''; }).join('\n');
+                                    }
+                                    return cifra.innerText || cifra.textContent || '';
+                                  }
+                                  var chiave = document.querySelector('pre div.chiave');
+                                  if (chiave && (chiave.innerText || '').length > 40) {
+                                    return chiave.innerText;
+                                  }
                                   var candidates = [];
                                   var nodes = document.querySelectorAll('pre, code, [data-name="tab-content"], .tab-content, .js-tab-content, .accordi, article');
                                   for (var i = 0; i < nodes.length; i++) {
@@ -228,6 +247,24 @@ fun WebChordGrabberSheet(
                     val convertedPreview = remember(rawPasteText) {
                         ItalianChordConverter.convertRawTextToItalianChordPro(rawPasteText)
                     }
+                    val haptics = LocalHapticFeedback.current
+                    val scope = rememberCoroutineScope()
+                    var isRefetching by remember { mutableStateOf(false) }
+                    var progressionMode by remember { mutableStateOf(false) }
+                    var chordProgressionInput by remember { mutableStateOf("Do Sol Lam Fa") }
+
+                    val effectivePreview = remember(rawPasteText, progressionMode, chordProgressionInput, convertedPreview) {
+                        if (!progressionMode) {
+                            convertedPreview
+                        } else {
+                            val chords = chordProgressionInput
+                                .split(Regex("[\\s,;\\-|]+"))
+                                .filter { it.isNotBlank() }
+                                .map { ItalianChordConverter.normalizeChord(it) }
+                            HarmonicLyricsAligner.associateProgressionWithLyrics(rawPasteText, chords)
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -235,9 +272,14 @@ fun WebChordGrabberSheet(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             OutlinedButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     clipboard.getText()?.text?.let { clip ->
                                         rawPasteText = clip
                                         statusMessage = "Incollato dagli appunti e tradotto in accordi italiani."
@@ -245,26 +287,78 @@ fun WebChordGrabberSheet(
                                 }
                             ) {
                                 Icon(Icons.Default.ContentPaste, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Incolla Appunti")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Incolla")
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                enabled = !isRefetching,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    isRefetching = true
+                                    statusMessage = "Ricerca online su fonti aperte..."
+                                    scope.launch {
+                                        when (val res = ChordFetcherService.tryDirectAutoFetch(songTitle, songAuthor)) {
+                                            is ChordFetchResult.Success -> {
+                                                rawPasteText = ItalianChordConverter.convertRawTextToItalianChordPro(res.chordProText)
+                                                progressionMode = false
+                                                statusMessage = "Riscaricato da ${res.sourceUrl}"
+                                            }
+                                            is ChordFetchResult.NeedsWebView -> {
+                                                statusMessage = "Nessuno spartito diretto trovato: usa il tab Browser."
+                                            }
+                                        }
+                                        isRefetching = false
+                                    }
+                                }
+                            ) {
+                                Text(if (isRefetching) "..." else "Riscarica Online")
                             }
                             Button(
-                                enabled = convertedPreview.isNotBlank(),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                enabled = effectivePreview.isNotBlank(),
                                 onClick = {
-                                    onSaveChordPro(convertedPreview)
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSaveChordPro(effectivePreview)
                                     onDismiss()
                                 }
                             ) {
                                 Icon(Icons.Default.DownloadDone, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Salva Offline")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Salva")
                             }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = progressionMode,
+                                onClick = { progressionMode = !progressionMode },
+                                label = { Text("Giro Accordi + Testo") }
+                            )
+                        }
+
+                        if (progressionMode) {
+                            OutlinedTextField(
+                                value = chordProgressionInput,
+                                onValueChange = { chordProgressionInput = it },
+                                label = { Text("Giro accordi (es. Do Sol Lam Fa)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
 
                         OutlinedTextField(
                             value = rawPasteText,
                             onValueChange = { rawPasteText = it },
-                            label = { Text("Testo + Accordi (anche inglesi C/Am/G o Ultimate Guitar)") },
+                            label = {
+                                Text(
+                                    if (progressionMode) "Testo fedele (o LRC con timestamp)"
+                                    else "Testo + Accordi (anche inglesi C/Am/G o Ultimate Guitar)"
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(200.dp),
@@ -277,7 +371,7 @@ fun WebChordGrabberSheet(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = convertedPreview.ifBlank { "(L'anteprima apparirà qui...)" },
+                            text = effectivePreview.ifBlank { "(L'anteprima apparirà qui...)" },
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                             modifier = Modifier.fillMaxWidth()
                         )

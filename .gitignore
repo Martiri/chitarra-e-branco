@@ -5,6 +5,7 @@ __pycache__/
 .env
 *.log
 tools/.itunes_cache.json
+tools/.classics_cache.json
 
 # Android build & keystore
 .gradle/

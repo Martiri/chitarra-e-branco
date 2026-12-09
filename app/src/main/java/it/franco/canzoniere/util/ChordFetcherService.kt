@@ -193,7 +193,7 @@ object ChordFetcherService {
         )
         for (u in urls) {
             try {
-                val req = Request.Builder().url(u).header("User-Agent", "ChitarraEBranco/1.4.0").build()
+                val req = Request.Builder().url(u).header("User-Agent", "ChitarraEBranco/1.4.1").build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use
                     val body = resp.body?.string() ?: return@use

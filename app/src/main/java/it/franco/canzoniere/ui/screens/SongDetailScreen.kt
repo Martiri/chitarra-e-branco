@@ -951,6 +951,7 @@ private fun ChordProAlignedLine(
             }
 
             Layout(
+                modifier = Modifier.align(Alignment.Bottom),
                 content = {
                     chordOffsets.forEach { (_, chord) ->
                         Surface(

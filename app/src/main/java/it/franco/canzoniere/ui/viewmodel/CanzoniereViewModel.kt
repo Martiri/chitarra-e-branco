@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import it.franco.canzoniere.data.AppDatabase
 import it.franco.canzoniere.data.AuthorGroup
 import it.franco.canzoniere.data.SongEntity
+import it.franco.canzoniere.util.AppUpdateClient
+import it.franco.canzoniere.util.AppUpdateInfo
 import it.franco.canzoniere.util.ChordFetchResult
 import it.franco.canzoniere.util.ChordFetcherService
 import it.franco.canzoniere.util.ItalianChordConverter
@@ -71,10 +73,16 @@ class CanzoniereViewModel(application: Application) : AndroidViewModel(applicati
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
     init {
         viewModelScope.launch {
             AppDatabase.seedDatabaseIfNeeded(getApplication(), db)
             _isDatabaseReady.value = true
+        }
+        viewModelScope.launch {
+            _availableUpdate.value = AppUpdateClient().checkLatestRelease()
         }
     }
 
@@ -208,6 +216,10 @@ class CanzoniereViewModel(application: Application) : AndroidViewModel(applicati
 
     fun clearToast() {
         _toastMessage.value = null
+    }
+
+    fun dismissUpdate() {
+        _availableUpdate.value = null
     }
 
     fun showToast(msg: String) {

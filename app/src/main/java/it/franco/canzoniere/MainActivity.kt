@@ -1,6 +1,8 @@
 package it.franco.canzoniere
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -24,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import it.franco.canzoniere.ui.components.UpdateAvailableSheet
 import it.franco.canzoniere.ui.screens.HomeScreen
 import it.franco.canzoniere.ui.screens.SongDetailScreen
 import it.franco.canzoniere.ui.theme.CanzoniereTheme
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
             val vm: CanzoniereViewModel = viewModel()
             val campfireMode by vm.campfireMode.collectAsStateWithLifecycle()
             val toastMsg by vm.toastMessage.collectAsStateWithLifecycle()
+            val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
 
             LaunchedEffect(toastMsg) {
                 toastMsg?.let {
@@ -105,6 +109,19 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                availableUpdate?.let { update ->
+                    UpdateAvailableSheet(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        update = update,
+                        onDownload = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                            runCatching { startActivity(intent) }
+                            vm.dismissUpdate()
+                        },
+                        onDismiss = { vm.dismissUpdate() }
+                    )
                 }
             }
         }
